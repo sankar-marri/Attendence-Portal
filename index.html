@@ -1,0 +1,1119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Student Attendance Portal | Dynamic RBAC System</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+</head>
+<body>
+
+  <!-- ================= AUTHENTICATION / LOGIN SCREEN ================= -->
+  <section id="loginPage" class="login-wrapper">
+    <div class="login-backdrop-glow glow-1"></div>
+    <div class="login-backdrop-glow glow-2"></div>
+
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="brand-badge">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"></path><path d="M6 6h10"></path><path d="M6 10h10"></path><path d="m9 16 2 2 4-4"></path></svg>
+        </div>
+        <div>
+          <h2>SmartAttendance</h2>
+          <p class="brand-tagline">Campus Attendance & Student Records</p>
+        </div>
+      </div>
+
+      <!-- Role Selector Tabs -->
+      <div class="role-selector">
+        <button type="button" class="role-tab active" id="tabTeacher" onclick="switchLoginRole('teacher')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          Faculty / Teacher
+        </button>
+        <button type="button" class="role-tab" id="tabStudent" onclick="switchLoginRole('student')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+          Student Portal
+        </button>
+      </div>
+
+      <!-- Teacher Login Form -->
+      <form id="teacherLoginForm" class="auth-form" onsubmit="handleTeacherLogin(event)">
+        <div class="form-group">
+          <label for="teacherUser">Faculty Username</label>
+          <div class="input-with-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+            <input type="text" id="teacherUser" placeholder="e.g. teacher or admin" required autocomplete="username" value="teacher">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="teacherPass">Password</label>
+          <div class="input-with-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <input type="password" id="teacherPass" placeholder="••••••••" required autocomplete="current-password" value="teach123">
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block">
+          <span>Sign In as Faculty</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+        </button>
+
+        <div class="demo-account-hint">
+          <span>Demo Credentials:</span>
+          <code>teacher / teach123</code>
+        </div>
+      </form>
+
+      <!-- Student Login Form -->
+      <form id="studentLoginForm" class="auth-form hidden" onsubmit="handleStudentLogin(event)">
+        <div class="form-group">
+          <label for="studentRollInput">Student Roll Number</label>
+          <div class="input-with-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+            <input type="text" id="studentRollInput" placeholder="Enter Roll Number (e.g. 1, 2, 3...)" required value="1">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="studentPassInput">Student Password</label>
+          <div class="input-with-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <input type="password" id="studentPassInput" placeholder="••••••••" required value="student123">
+          </div>
+        </div>
+
+        <!-- Quick Demo Student Switcher -->
+        <div class="quick-student-select">
+          <label for="quickStudentDropdown">Or Quick-Select Demo Student:</label>
+          <select id="quickStudentDropdown" onchange="selectDemoStudent(this.value)">
+            <!-- Populated dynamically via JS -->
+          </select>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block">
+          <span>Enter Student Portal</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+        </button>
+
+        <div class="demo-account-hint">
+          <span>Demo Passwords:</span>
+          <code>student123 (or any Roll # with password student123)</code>
+        </div>
+      </form>
+
+      <p id="loginError" class="auth-error-msg"></p>
+    </div>
+  </section>
+
+  <!-- ================= MAIN APPLICATION SHELL ================= -->
+  <div id="appContainer" class="app-shell hidden">
+
+    <!-- SIDEBAR NAVIGATION -->
+    <aside class="app-sidebar" id="appSidebar">
+      <div class="sidebar-header">
+        <div class="sidebar-logo">
+          <span class="logo-mark">SA</span>
+          <div class="logo-text">
+            <h3>SmartPortal</h3>
+            <span class="role-pill" id="sidebarRolePill">Faculty</span>
+          </div>
+        </div>
+        <button class="mobile-close-btn" onclick="toggleSidebar(false)">✕</button>
+      </div>
+
+      <!-- TEACHER NAVIGATION LINKS -->
+      <nav class="sidebar-nav" id="teacherNav">
+        <p class="nav-section-title">ADMINISTRATION</p>
+        <button class="nav-item active" data-page="teacher-dashboard" onclick="navigateTo('teacher-dashboard')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
+          Dashboard Overview
+        </button>
+        <button class="nav-item" data-page="teacher-register" onclick="navigateTo('teacher-register')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M15 2H9a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V3a1 1 0 0 0-1-1Z"/><path d="m9 14 2 2 4-4"/></svg>
+          Take Attendance
+        </button>
+        <button class="nav-item" data-page="teacher-students" onclick="navigateTo('teacher-students')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          Students Directory
+        </button>
+        <button class="nav-item" data-page="teacher-leaves" onclick="navigateTo('teacher-leaves')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 22H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8l6 6v12a2 2 0 0 1-2 2Z"/><path d="M8 13h8"/><path d="M8 17h6"/></svg>
+          Leave Applications
+          <span class="badge-counter" id="leavePendingCounter">0</span>
+        </button>
+        <button class="nav-item" data-page="teacher-analytics" onclick="navigateTo('teacher-analytics')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+          Analytics & Shortage
+        </button>
+      </nav>
+
+      <!-- STUDENT NAVIGATION LINKS -->
+      <nav class="sidebar-nav hidden" id="studentNav">
+        <p class="nav-section-title">STUDENT PORTAL</p>
+        <button class="nav-item active" data-page="student-dashboard" onclick="navigateTo('student-dashboard')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
+          My Attendance Hub
+        </button>
+        <button class="nav-item" data-page="student-subjects" onclick="navigateTo('student-subjects')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"/><path d="M6 6h10"/><path d="M6 10h10"/></svg>
+          Subject Breakdown
+        </button>
+        <button class="nav-item" data-page="student-calendar" onclick="navigateTo('student-calendar')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>
+          Monthly Calendar
+        </button>
+        <button class="nav-item" data-page="student-leaves" onclick="navigateTo('student-leaves')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 22H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8l6 6v12a2 2 0 0 1-2 2Z"/><path d="M8 13h8"/></svg>
+          Apply for Leave
+        </button>
+        <button class="nav-item" data-page="student-profile" onclick="navigateTo('student-profile')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 1 0-16 0"/></svg>
+          My Profile & ID Slip
+        </button>
+      </nav>
+
+      <!-- Sidebar User Profile & Logout -->
+      <div class="sidebar-footer">
+        <div class="user-brief">
+          <div class="user-avatar" id="sidebarAvatar">T</div>
+          <div class="user-info">
+            <span class="user-name" id="sidebarUserName">Faculty Admin</span>
+            <span class="user-sub" id="sidebarUserSub">Department of CSE</span>
+          </div>
+        </div>
+        <button class="btn btn-ghost-danger btn-logout" onclick="handleLogout()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>
+          <span>Sign Out</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- MAIN BODY CONTENT -->
+    <main class="app-main">
+
+      <!-- TOP BAR -->
+      <header class="app-topbar">
+        <div class="topbar-left">
+          <button class="mobile-menu-toggle" onclick="toggleSidebar(true)">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
+          </button>
+          <div class="page-title-box">
+            <h1 id="pageTitle">Attendance Dashboard</h1>
+            <p class="text-muted" id="pageSubtitle">Real-time attendance metrics and student registry</p>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <!-- Active Date Control (Teacher Register) -->
+          <div class="topbar-date-badge" id="topbarDateBadge">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>
+            <span id="currentDateDisplay">Today</span>
+          </div>
+
+          <!-- Quick Action Button in Topbar (For Teachers) -->
+          <div id="teacherTopbarActions">
+            <button class="btn btn-primary" onclick="openAdmissionModal()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+              <span>Add New Student</span>
+            </button>
+          </div>
+
+          <!-- Quick Role Switch Pill -->
+          <div class="role-badge-pill" id="topbarRoleBadge">
+            <span class="pulse-dot"></span>
+            <span id="roleBadgeText">Faculty Admin</span>
+          </div>
+        </div>
+      </header>
+
+      <!-- PAGE WRAPPER -->
+      <div class="page-content-area">
+
+        <!-- ================= PAGE 1: TEACHER DASHBOARD ================= -->
+        <section id="page-teacher-dashboard" class="content-view">
+          <!-- KPI Cards Row -->
+          <div class="kpi-grid">
+            <div class="kpi-card purple">
+              <div class="kpi-icon-box">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              </div>
+              <div class="kpi-body">
+                <span class="kpi-label">Total Registered</span>
+                <strong class="kpi-value" id="kpiTotalStudents">0</strong>
+                <span class="kpi-foot">Active Students in Batch</span>
+              </div>
+            </div>
+
+            <div class="kpi-card green">
+              <div class="kpi-icon-box">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 12 2 2 4-4"/><circle cx="12" cy="12" r="10"/></svg>
+              </div>
+              <div class="kpi-body">
+                <span class="kpi-label">Present Today</span>
+                <strong class="kpi-value" id="kpiPresentCount">0</strong>
+                <span class="kpi-foot" id="kpiPresentPercent">0% of total strength</span>
+              </div>
+            </div>
+
+            <div class="kpi-card red">
+              <div class="kpi-icon-box">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" x2="9" y1="9" y2="15"/><line x1="9" x2="15" y1="9" y2="15"/></svg>
+              </div>
+              <div class="kpi-body">
+                <span class="kpi-label">Absent Today</span>
+                <strong class="kpi-value" id="kpiAbsentCount">0</strong>
+                <span class="kpi-foot" id="kpiAbsentPercent">0% absent</span>
+              </div>
+            </div>
+
+            <div class="kpi-card blue">
+              <div class="kpi-icon-box">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+              </div>
+              <div class="kpi-body">
+                <span class="kpi-label">Overall Batch Attendance</span>
+                <strong class="kpi-value" id="kpiOverallAvg">0%</strong>
+                <div class="kpi-progress-bar"><span id="kpiOverallBar" style="width: 0%"></span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Visual Analytics & Charts Section -->
+          <div class="analytics-row">
+            <!-- Donut Chart Card -->
+            <div class="card analytics-card">
+              <div class="card-head">
+                <div>
+                  <h3 class="card-title">Today's Attendance Ratio</h3>
+                  <p class="card-subtitle" id="donutDateLabel">Current Date Distribution</p>
+                </div>
+                <button class="btn btn-sm btn-outline" onclick="navigateTo('teacher-register')">Mark Attendance →</button>
+              </div>
+              <div class="donut-chart-container">
+                <div class="donut-chart-wrapper" id="todayDonutChart">
+                  <div class="donut-inner-content">
+                    <span class="donut-number" id="donutMainPercent">0%</span>
+                    <span class="donut-sub">Present</span>
+                  </div>
+                </div>
+                <div class="chart-stats-legend">
+                  <div class="legend-row">
+                    <span class="dot-indicator bg-green"></span>
+                    <span class="legend-text">Present</span>
+                    <strong class="legend-val" id="chartCountPresent">0</strong>
+                  </div>
+                  <div class="legend-row">
+                    <span class="dot-indicator bg-red"></span>
+                    <span class="legend-text">Absent</span>
+                    <strong class="legend-val" id="chartCountAbsent">0</strong>
+                  </div>
+                  <div class="legend-row">
+                    <span class="dot-indicator bg-yellow"></span>
+                    <span class="legend-text">Late / Tardy</span>
+                    <strong class="legend-val" id="chartCountLate">0</strong>
+                  </div>
+                  <div class="legend-row">
+                    <span class="dot-indicator bg-slate"></span>
+                    <span class="legend-text">Unmarked</span>
+                    <strong class="legend-val" id="chartCountUnmarked">0</strong>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Attendance Shortage Radar / Alert Card -->
+            <div class="card analytics-card">
+              <div class="card-head">
+                <div>
+                  <h3 class="card-title">Attendance Health Alert</h3>
+                  <p class="card-subtitle">Students below mandatory 75% attendance threshold</p>
+                </div>
+                <span class="badge badge-warning" id="shortageBadgeCount">0 At Risk</span>
+              </div>
+              <div class="shortage-list-container" id="shortageAlertList">
+                <!-- Dynamically populated -->
+              </div>
+            </div>
+          </div>
+
+          <!-- Quick Access Sections & Recent Dates -->
+          <div class="dashboard-split-grid">
+            <div class="card">
+              <div class="card-head">
+                <h3 class="card-title">Recent Attendance Records</h3>
+                <span class="text-muted text-sm">Past Marked Working Days</span>
+              </div>
+              <div class="recent-dates-grid" id="dashboardHistoryGrid">
+                <!-- Dynamically populated -->
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h3 class="card-title">Quick Administrative Actions</h3>
+                <span class="text-muted text-sm">One-click management</span>
+              </div>
+              <div class="quick-action-buttons">
+                <button class="action-tile" onclick="openAdmissionModal()">
+                  <div class="tile-icon bg-purple-soft">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></svg>
+                  </div>
+                  <div>
+                    <strong>New Admission</strong>
+                    <p>Add student with all personal details</p>
+                  </div>
+                </button>
+
+                <button class="action-tile" onclick="navigateTo('teacher-register')">
+                  <div class="tile-icon bg-green-soft">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 12 2 2 4-4"/><circle cx="12" cy="12" r="10"/></svg>
+                  </div>
+                  <div>
+                    <strong>Take Attendance</strong>
+                    <p>Mark daily present/absent for classes</p>
+                  </div>
+                </button>
+
+                <button class="action-tile" onclick="exportFullCSV()">
+                  <div class="tile-icon bg-blue-soft">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                  </div>
+                  <div>
+                    <strong>Download CSV Report</strong>
+                    <p>Export student attendance & percentage data</p>
+                  </div>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= PAGE 2: TAKE ATTENDANCE (REGISTER) ================= -->
+        <section id="page-teacher-register" class="content-view hidden">
+          <div class="card mb-4">
+            <div class="filter-toolbar">
+              <div class="filter-group">
+                <label for="registerDateInput">Attendance Date:</label>
+                <input type="date" id="registerDateInput" class="form-input date-input" onchange="handleRegisterDateChange()">
+              </div>
+
+              <div class="filter-group">
+                <label for="registerSectionFilter">Filter Section:</label>
+                <select id="registerSectionFilter" class="form-select" onchange="renderAttendanceRegister()">
+                  <option value="ALL">All Sections</option>
+                  <option value="Section A">Section A</option>
+                  <option value="Section B">Section B</option>
+                </select>
+              </div>
+
+              <div class="filter-group">
+                <label for="registerRiskFilter">Attendance Percentage:</label>
+                <select id="registerRiskFilter" class="form-select" onchange="renderAttendanceRegister()">
+                  <option value="ALL">All Attendance Levels</option>
+                  <option value="SHORTAGE">Shortage (&lt; 75%)</option>
+                  <option value="SAFE">Safe (&ge; 75%)</option>
+                  <option value="EXCELLENT">High (&ge; 90%)</option>
+                </select>
+              </div>
+
+              <div class="filter-group flex-1">
+                <label for="registerSearchInput">Search Student:</label>
+                <input type="search" id="registerSearchInput" class="form-input" placeholder="Search by name, roll no, or village..." oninput="renderAttendanceRegister()">
+              </div>
+            </div>
+
+            <!-- Bulk Operation Bar -->
+            <div class="bulk-action-bar">
+              <div class="register-summary-badges">
+                <span class="badge badge-subtle">Showing: <b id="registerFilteredCount">0</b> students</span>
+                <span class="badge badge-success">Present: <b id="registerPresentTodayCount">0</b></span>
+                <span class="badge badge-danger">Absent: <b id="registerAbsentTodayCount">0</b></span>
+                <span class="badge badge-warning">Late: <b id="registerLateTodayCount">0</b></span>
+              </div>
+
+              <div class="bulk-buttons">
+                <button type="button" class="btn btn-sm btn-outline-success" onclick="bulkMarkAll('present')">
+                  ✓ Mark All Present
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-danger" onclick="bulkMarkAll('absent')">
+                  ✕ Mark All Absent
+                </button>
+                <button type="button" class="btn btn-sm btn-outline" onclick="resetCurrentDateAttendance()">
+                  ↺ Reset Date
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Attendance Table Card -->
+          <div class="card">
+            <div class="table-responsive">
+              <table class="data-table" id="attendanceRegisterTable">
+                <thead>
+                  <tr>
+                    <th style="width: 75px;">ROLL</th>
+                    <th>STUDENT NAME & DETAILS</th>
+                    <th>SECTION</th>
+                    <th style="width: 140px;">CUMULATIVE %</th>
+                    <th style="width: 130px;">TODAY'S STATUS</th>
+                    <th style="width: 210px; text-align: center;">RECORD ATTENDANCE</th>
+                    <th style="width: 80px; text-align: center;">DOSSIER</th>
+                  </tr>
+                </thead>
+                <tbody id="attendanceRegisterTbody">
+                  <!-- Dynamically rendered -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= PAGE 3: STUDENTS DIRECTORY ================= -->
+        <section id="page-teacher-students" class="content-view hidden">
+          <div class="card mb-4">
+            <div class="filter-toolbar">
+              <div class="filter-group flex-1">
+                <label for="directorySearchInput">Search Directory:</label>
+                <input type="search" id="directorySearchInput" class="form-input" placeholder="Search by name, roll number, father's name, village, or email..." oninput="renderStudentsDirectory()">
+              </div>
+
+              <div class="filter-group">
+                <label for="directorySectionFilter">Section:</label>
+                <select id="directorySectionFilter" class="form-select" onchange="renderStudentsDirectory()">
+                  <option value="ALL">All Sections</option>
+                  <option value="Section A">Section A</option>
+                  <option value="Section B">Section B</option>
+                </select>
+              </div>
+
+              <div class="filter-group">
+                <label for="directorySortSelect">Sort By:</label>
+                <select id="directorySortSelect" class="form-select" onchange="renderStudentsDirectory()">
+                  <option value="roll-asc">Roll Number (1 - 50)</option>
+                  <option value="roll-desc">Roll Number (High to Low)</option>
+                  <option value="percent-asc">Lowest Attendance % First</option>
+                  <option value="percent-desc">Highest Attendance % First</option>
+                  <option value="name-asc">Student Name (A - Z)</option>
+                </select>
+              </div>
+
+              <div class="filter-group">
+                <label>&nbsp;</label>
+                <button class="btn btn-primary" onclick="openAdmissionModal()">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+                  <span>+ New Student</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Students Directory Cards / Table -->
+          <div class="card">
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>ROLL</th>
+                    <th>STUDENT NAME</th>
+                    <th>CLASS & SECTION</th>
+                    <th>CONTACT & VILLAGE</th>
+                    <th>JOINING DATE</th>
+                    <th>ATTENDANCE %</th>
+                    <th style="text-align: center;">ACTIONS</th>
+                  </tr>
+                </thead>
+                <tbody id="directoryTableTbody">
+                  <!-- Dynamically populated -->
+                </tbody>
+              </table>
+            </div>
+            <div class="table-footer-bar">
+              <span id="directoryCountLabel" class="text-muted text-sm">Showing 0 students</span>
+              <button class="btn btn-sm btn-outline" onclick="exportFullCSV()">Export All CSV</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= PAGE 4: TEACHER LEAVE APPLICATIONS ================= -->
+        <section id="page-teacher-leaves" class="content-view hidden">
+          <div class="card mb-4">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">Student Leave Requests</h3>
+                <p class="card-subtitle">Review, approve, or reject absence excuse requests</p>
+              </div>
+              <div class="filter-tabs">
+                <button class="filter-pill active" onclick="filterLeaveRequests('ALL', this)">All</button>
+                <button class="filter-pill" onclick="filterLeaveRequests('Pending', this)">Pending</button>
+                <button class="filter-pill" onclick="filterLeaveRequests('Approved', this)">Approved</button>
+                <button class="filter-pill" onclick="filterLeaveRequests('Rejected', this)">Rejected</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>REQUEST ID</th>
+                    <th>STUDENT</th>
+                    <th>LEAVE TYPE</th>
+                    <th>DATE RANGE</th>
+                    <th>REASON & NOTES</th>
+                    <th>STATUS</th>
+                    <th style="text-align: center;">DECISION</th>
+                  </tr>
+                </thead>
+                <tbody id="leavesTableTbody">
+                  <!-- Populated dynamically -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= PAGE 5: TEACHER ANALYTICS & SHORTAGE ================= -->
+        <section id="page-teacher-analytics" class="content-view hidden">
+          <div class="analytics-stat-cards mb-4">
+            <div class="metric-card">
+              <span class="metric-title">Safe Attendance (≥ 75%)</span>
+              <strong class="metric-num text-green" id="analyticsSafeCount">0</strong>
+              <span class="metric-sub">Eligible for examinations</span>
+            </div>
+            <div class="metric-card">
+              <span class="metric-title">Borderline Warning (65% - 74%)</span>
+              <strong class="metric-num text-yellow" id="analyticsWarningCount">0</strong>
+              <span class="metric-sub">Requires improvement</span>
+            </div>
+            <div class="metric-card">
+              <span class="metric-title">Critical Shortage (&lt; 65%)</span>
+              <strong class="metric-num text-red" id="analyticsCriticalCount">0</strong>
+              <span class="metric-sub">Notice to be sent to parents</span>
+            </div>
+          </div>
+
+          <div class="card mb-4">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">Attendance Shortage Defaulters List</h3>
+                <p class="card-subtitle">Students with attendance less than 75% across total academic days</p>
+              </div>
+              <button class="btn btn-sm btn-outline-danger" onclick="downloadShortageReport()">
+                ↓ Export Defaulters List
+              </button>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>ROLL</th>
+                    <th>STUDENT NAME</th>
+                    <th>ATTENDANCE %</th>
+                    <th>CLASSES ATTENDED</th>
+                    <th>CLASSES SHORT</th>
+                    <th>PARENT CONTACT</th>
+                    <th>STATUS</th>
+                  </tr>
+                </thead>
+                <tbody id="defaultersTableTbody">
+                  <!-- Populated dynamically -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= PAGE 6: STUDENT MY ATTENDANCE HUB ================= -->
+        <section id="page-student-dashboard" class="content-view hidden">
+          <!-- Student Banner -->
+          <div class="student-hero-banner">
+            <div class="student-hero-content">
+              <div class="student-avatar-big" id="studentHeroAvatar">S</div>
+              <div class="student-hero-text">
+                <span class="student-badge-role">STUDENT ACCOUNT</span>
+                <h2 id="studentHeroName">Ch. SHIVA RAJ</h2>
+                <div class="student-tags">
+                  <span><b>Roll No:</b> <span id="studentHeroRoll">1</span></span>
+                  <span><b>Class:</b> <span id="studentHeroClass">B.Tech Computer Science</span></span>
+                  <span><b>Section:</b> <span id="studentHeroSection">Section A</span></span>
+                  <span><b>Batch:</b> 2026-2027</span>
+                </div>
+              </div>
+            </div>
+            <div class="student-status-indicator" id="studentStatusBadge">
+              <div class="indicator-icon">✓</div>
+              <div>
+                <span class="indicator-title">Attendance Status</span>
+                <strong class="indicator-status" id="studentAttendanceStatusText">Good Standing</strong>
+              </div>
+            </div>
+          </div>
+
+          <!-- Student Metric Cards & Big Circular Gauge -->
+          <div class="student-dashboard-grid mb-4">
+            <!-- Big Circular Attendance Gauge Card -->
+            <div class="card student-gauge-card">
+              <h3 class="card-title">Overall Attendance Percentage</h3>
+              <p class="card-subtitle">Cumulative record for academic semester</p>
+
+              <div class="radial-gauge-wrapper">
+                <svg class="radial-gauge-svg" viewBox="0 0 160 160">
+                  <circle class="gauge-bg" cx="80" cy="80" r="68"></circle>
+                  <circle class="gauge-fill" id="studentGaugeFill" cx="80" cy="80" r="68" stroke-dasharray="427.25" stroke-dashoffset="100"></circle>
+                </svg>
+                <div class="gauge-center-info">
+                  <strong class="gauge-percentage" id="studentOverallPercentage">0%</strong>
+                  <span class="gauge-threshold">Min Target: 75%</span>
+                </div>
+              </div>
+
+              <!-- Smart Attendance Calculator Advice -->
+              <div class="student-smart-advice" id="studentSmartAdvice">
+                <!-- Calculated dynamically -->
+              </div>
+            </div>
+
+            <!-- Attendance Numbers Breakdown -->
+            <div class="card student-stats-card">
+              <h3 class="card-title">Attendance Breakdown</h3>
+              <p class="card-subtitle">Total working days & distribution</p>
+
+              <div class="stats-pills-list">
+                <div class="stat-pill-row">
+                  <div class="pill-left">
+                    <span class="dot-indicator bg-purple"></span>
+                    <span>Total Working Days</span>
+                  </div>
+                  <strong id="studentTotalWorkingDays">0</strong>
+                </div>
+
+                <div class="stat-pill-row">
+                  <div class="pill-left">
+                    <span class="dot-indicator bg-green"></span>
+                    <span>Days Attended (Present)</span>
+                  </div>
+                  <strong class="text-green" id="studentDaysPresent">0</strong>
+                </div>
+
+                <div class="stat-pill-row">
+                  <div class="pill-left">
+                    <span class="dot-indicator bg-red"></span>
+                    <span>Days Absent</span>
+                  </div>
+                  <strong class="text-red" id="studentDaysAbsent">0</strong>
+                </div>
+
+                <div class="stat-pill-row">
+                  <div class="pill-left">
+                    <span class="dot-indicator bg-yellow"></span>
+                    <span>Late Arrivals</span>
+                  </div>
+                  <strong class="text-yellow" id="studentDaysLate">0</strong>
+                </div>
+
+                <div class="stat-pill-row">
+                  <div class="pill-left">
+                    <span class="dot-indicator bg-blue"></span>
+                    <span>Leaves Approved</span>
+                  </div>
+                  <strong class="text-blue" id="studentLeavesApprovedCount">0</strong>
+                </div>
+              </div>
+
+              <div class="mt-4">
+                <button class="btn btn-outline btn-block" onclick="navigateTo('student-calendar')">
+                  📅 Open Monthly Attendance Calendar →
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quick Recent Timeline -->
+          <div class="card">
+            <div class="card-head">
+              <h3 class="card-title">My Recent Attendance History</h3>
+              <span class="text-muted text-sm">Last 10 days log</span>
+            </div>
+            <div class="timeline-records" id="studentRecentTimeline">
+              <!-- Dynamically populated -->
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= PAGE 7: STUDENT SUBJECT-WISE BREAKDOWN ================= -->
+        <section id="page-student-subjects" class="content-view hidden">
+          <div class="card mb-4">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">Subject-Wise Attendance</h3>
+                <p class="card-subtitle">Course attendance percentages & classes required for 75% criteria</p>
+              </div>
+              <span class="badge badge-subtle">Semester V • Curriculum 2026</span>
+            </div>
+          </div>
+
+          <div class="subjects-grid" id="studentSubjectsGrid">
+            <!-- Dynamically populated -->
+          </div>
+        </section>
+
+        <!-- ================= PAGE 8: STUDENT MONTHLY CALENDAR ================= -->
+        <section id="page-student-calendar" class="content-view hidden">
+          <div class="card mb-4">
+            <div class="calendar-nav-bar">
+              <button class="btn btn-sm btn-outline" onclick="changeCalendarMonth(-1)">◀ Previous Month</button>
+              <h2 id="calendarMonthTitle" class="calendar-title">October 2026</h2>
+              <button class="btn btn-sm btn-outline" onclick="changeCalendarMonth(1)">Next Month ▶</button>
+            </div>
+            <div class="calendar-legend-bar">
+              <span><span class="cal-legend-dot dot-present"></span> Present</span>
+              <span><span class="cal-legend-dot dot-absent"></span> Absent</span>
+              <span><span class="cal-legend-dot dot-late"></span> Late</span>
+              <span><span class="cal-legend-dot dot-weekend"></span> Weekend / Holiday</span>
+              <span><span class="cal-legend-dot dot-unmarked"></span> No Class</span>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="calendar-grid-container" id="studentCalendarGrid">
+              <!-- Dynamically rendered calendar -->
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= PAGE 9: STUDENT APPLY FOR LEAVE ================= -->
+        <section id="page-student-leaves" class="content-view hidden">
+          <div class="split-leave-view">
+            <!-- Leave Application Form -->
+            <div class="card">
+              <div class="card-head">
+                <h3 class="card-title">Apply for Leave / Absence Excuse</h3>
+                <p class="card-subtitle">Submit application to your faculty mentor</p>
+              </div>
+              <form id="applyLeaveForm" onsubmit="handleApplyLeave(event)">
+                <div class="form-group mb-3">
+                  <label for="leaveTypeSelect">Leave Category *</label>
+                  <select id="leaveTypeSelect" class="form-select" required>
+                    <option value="Medical / Health">Medical / Sick Leave</option>
+                    <option value="Family / Personal">Family Event / Personal</option>
+                    <option value="Academic Event / Sports">On-Duty (Hackathon / Sports / Event)</option>
+                    <option value="Emergency">Emergency</option>
+                  </select>
+                </div>
+
+                <div class="form-row mb-3">
+                  <div class="form-group flex-1">
+                    <label for="leaveFromDate">From Date *</label>
+                    <input type="date" id="leaveFromDate" class="form-input" required>
+                  </div>
+                  <div class="form-group flex-1">
+                    <label for="leaveToDate">To Date *</label>
+                    <input type="date" id="leaveToDate" class="form-input" required>
+                  </div>
+                </div>
+
+                <div class="form-group mb-4">
+                  <label for="leaveReasonInput">Reason & Supporting Details *</label>
+                  <textarea id="leaveReasonInput" rows="3" class="form-textarea" placeholder="Describe the reason for leave clearly..." required></textarea>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-block">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+                  <span>Submit Leave Application</span>
+                </button>
+              </form>
+            </div>
+
+            <!-- Leave History Card -->
+            <div class="card">
+              <div class="card-head">
+                <h3 class="card-title">My Leave History</h3>
+                <p class="card-subtitle">Applications & Approval Status</p>
+              </div>
+              <div class="student-leaves-list" id="studentMyLeavesList">
+                <!-- Dynamically populated -->
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= PAGE 10: STUDENT PROFILE & ID SLIP ================= -->
+        <section id="page-student-profile" class="content-view hidden">
+          <div class="card mb-4" id="printableStudentSlip">
+            <div class="card-head">
+              <div class="profile-header-info">
+                <h3 class="card-title">Official Student Dossier & Attendance Slip</h3>
+                <p class="card-subtitle">Department of Computer Science & Engineering • Academic Session 2026-2027</p>
+              </div>
+              <button class="btn btn-outline" onclick="window.print()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/></svg>
+                <span>Print Attendance Slip</span>
+              </button>
+            </div>
+
+            <div class="student-full-profile-grid" id="studentFullProfileView">
+              <!-- Dynamically populated -->
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- ================= MODAL: ADD NEW STUDENT (ALL DETAILS) ================= -->
+  <dialog id="newStudentModal" class="app-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title">New Student Admission</h2>
+          <p class="modal-subtitle">Enroll student with complete academic & personal details</p>
+        </div>
+        <button type="button" class="modal-close-btn" onclick="closeAdmissionModal()">✕</button>
+      </div>
+
+      <form id="newStudentForm" onsubmit="handleSaveNewStudent(event)">
+        <!-- Academic Info Section -->
+        <div class="modal-section-title">
+          <span>1. Academic Information</span>
+        </div>
+        <div class="form-row">
+          <div class="form-group flex-1">
+            <label for="admissionRoll">Roll Number *</label>
+            <input type="text" id="admissionRoll" class="form-input" required placeholder="e.g. 47">
+          </div>
+          <div class="form-group flex-2">
+            <label for="admissionName">Full Student Name *</label>
+            <input type="text" id="admissionName" class="form-input" required placeholder="e.g. K. SAI KRISHNA">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group flex-2">
+            <label for="admissionClass">Class / Degree Course *</label>
+            <input type="text" id="admissionClass" class="form-input" required value="B.Tech Computer Science">
+          </div>
+          <div class="form-group flex-1">
+            <label for="admissionSection">Section *</label>
+            <select id="admissionSection" class="form-select" required>
+              <option value="Section A">Section A</option>
+              <option value="Section B">Section B</option>
+            </select>
+          </div>
+          <div class="form-group flex-1">
+            <label for="admissionJoiningDate">Admission Date *</label>
+            <input type="date" id="admissionJoiningDate" class="form-input" required>
+          </div>
+        </div>
+
+        <!-- Personal & Contact Section -->
+        <div class="modal-section-title">
+          <span>2. Personal & Contact Details</span>
+        </div>
+        <div class="form-row">
+          <div class="form-group flex-1">
+            <label for="admissionEmail">Email Address *</label>
+            <input type="email" id="admissionEmail" class="form-input" required placeholder="student@college.edu">
+          </div>
+          <div class="form-group flex-1">
+            <label for="admissionPhone">Student Phone Number *</label>
+            <input type="tel" id="admissionPhone" class="form-input" required placeholder="+91 98765 43210">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group flex-1">
+            <label for="admissionDob">Date of Birth</label>
+            <input type="date" id="admissionDob" class="form-input" value="2005-01-15">
+          </div>
+          <div class="form-group flex-1">
+            <label for="admissionBlood">Blood Group</label>
+            <select id="admissionBlood" class="form-select">
+              <option value="O+">O Positive (O+)</option>
+              <option value="A+">A Positive (A+)</option>
+              <option value="B+">B Positive (B+)</option>
+              <option value="AB+">AB Positive (AB+)</option>
+              <option value="O-">O Negative (O-)</option>
+              <option value="A-">A Negative (A-)</option>
+              <option value="B-">B Negative (B-)</option>
+            </select>
+          </div>
+          <div class="form-group flex-2">
+            <label for="admissionVillage">Village / Hometown / Address *</label>
+            <input type="text" id="admissionVillage" class="form-input" required placeholder="e.g. Visakhapatnam, AP">
+          </div>
+        </div>
+
+        <!-- Parent / Guardian Details -->
+        <div class="modal-section-title">
+          <span>3. Parent & Guardian Information</span>
+        </div>
+        <div class="form-row">
+          <div class="form-group flex-1">
+            <label for="admissionFather">Father's / Guardian's Name</label>
+            <input type="text" id="admissionFather" class="form-input" placeholder="e.g. Mr. Narayana Rao">
+          </div>
+          <div class="form-group flex-1">
+            <label for="admissionParentPhone">Parent Contact Number</label>
+            <input type="tel" id="admissionParentPhone" class="form-input" placeholder="+91 94401 23456">
+          </div>
+        </div>
+
+        <!-- Identification & Security -->
+        <div class="modal-section-title">
+          <span>4. Identification Details (Optional)</span>
+        </div>
+        <div class="form-row">
+          <div class="form-group flex-1">
+            <label for="admissionAadhaar">Aadhaar Card Number</label>
+            <input type="text" id="admissionAadhaar" class="form-input" placeholder="12-digit UID" maxlength="14">
+          </div>
+          <div class="form-group flex-1">
+            <label for="admissionBank">Bank Account Number</label>
+            <input type="text" id="admissionBank" class="form-input" placeholder="Account Number / IFSC">
+          </div>
+          <div class="form-group flex-1">
+            <label for="admissionPassword">Portal Password</label>
+            <input type="text" id="admissionPassword" class="form-input" value="student123" required>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="closeAdmissionModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">
+            <span>Save & Enroll Student</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- ================= MODAL: EDIT STUDENT DETAILS ================= -->
+  <dialog id="editStudentModal" class="app-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title">Edit Student Profile</h2>
+          <p class="modal-subtitle" id="editStudentModalSubtitle">Update student records and details</p>
+        </div>
+        <button type="button" class="modal-close-btn" onclick="closeEditModal()">✕</button>
+      </div>
+
+      <form id="editStudentForm" onsubmit="handleSaveEditedStudent(event)">
+        <input type="hidden" id="editOriginalRoll">
+
+        <div class="form-row">
+          <div class="form-group flex-1">
+            <label for="editRoll">Roll Number</label>
+            <input type="text" id="editRoll" class="form-input" required readonly>
+          </div>
+          <div class="form-group flex-2">
+            <label for="editName">Full Student Name *</label>
+            <input type="text" id="editName" class="form-input" required>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group flex-2">
+            <label for="editClass">Class / Degree Course</label>
+            <input type="text" id="editClass" class="form-input" required>
+          </div>
+          <div class="form-group flex-1">
+            <label for="editSection">Section</label>
+            <select id="editSection" class="form-select" required>
+              <option value="Section A">Section A</option>
+              <option value="Section B">Section B</option>
+            </select>
+          </div>
+          <div class="form-group flex-1">
+            <label for="editJoiningDate">Joining Date</label>
+            <input type="text" id="editJoiningDate" class="form-input">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group flex-1">
+            <label for="editEmail">Email Address</label>
+            <input type="email" id="editEmail" class="form-input" required>
+          </div>
+          <div class="form-group flex-1">
+            <label for="editPhone">Phone Number</label>
+            <input type="tel" id="editPhone" class="form-input" required>
+          </div>
+          <div class="form-group flex-1">
+            <label for="editBlood">Blood Group</label>
+            <input type="text" id="editBlood" class="form-input">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group flex-1">
+            <label for="editFather">Father's Name</label>
+            <input type="text" id="editFather" class="form-input">
+          </div>
+          <div class="form-group flex-1">
+            <label for="editParentPhone">Parent Contact</label>
+            <input type="tel" id="editParentPhone" class="form-input">
+          </div>
+          <div class="form-group flex-1">
+            <label for="editVillage">Village / Hometown</label>
+            <input type="text" id="editVillage" class="form-input">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group flex-1">
+            <label for="editAadhaar">Aadhaar (ID)</label>
+            <input type="text" id="editAadhaar" class="form-input">
+          </div>
+          <div class="form-group flex-1">
+            <label for="editBank">Bank Account</label>
+            <input type="text" id="editBank" class="form-input">
+          </div>
+          <div class="form-group flex-1">
+            <label for="editPassword">Portal Password</label>
+            <input type="text" id="editPassword" class="form-input" required>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="closeEditModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- ================= MODAL: STUDENT DOSSIER / FULL DETAILS MODAL ================= -->
+  <dialog id="studentDossierModal" class="app-modal">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" id="dossierModalTitle">Student Dossier</h2>
+          <p class="modal-subtitle" id="dossierModalSubtitle">Comprehensive student profile & attendance logs</p>
+        </div>
+        <button type="button" class="modal-close-btn" onclick="closeDossierModal()">✕</button>
+      </div>
+
+      <div class="dossier-body" id="dossierModalContent">
+        <!-- Populated dynamically via JS -->
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeDossierModal()">Close</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ================= TOAST NOTIFICATION CONTAINER ================= -->
+  <div id="toastContainer" class="toast-stack"></div>
+
+  <!-- APPLICATION SCRIPT -->
+  <script src="script.js"></script>
+</body>
+</html>
