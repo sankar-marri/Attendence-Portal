@@ -91,7 +91,7 @@ function loadFromStorage() {
 
     if (s) {
       const parsed = JSON.parse(s);
-      if (Array.isArray(parsed) && parsed.length > 0) {
+      if (Array.isArray(parsed) && parsed.length >= 46) {
         students = parsed;
       }
     }
@@ -101,9 +101,10 @@ function loadFromStorage() {
   } catch (e) {
     console.error("Storage load error:", e);
   }
-  // Guarantee students is never empty
-  if (!students || students.length === 0) {
+  // Guarantee all 46 students are loaded
+  if (!students || students.length < 46) {
     students = getFallbackStudents();
+    saveToStorage();
   }
 }
 
@@ -196,44 +197,31 @@ async function initApp() {
  */
 function seedHistoricalAttendance() {
   attendance = {};
+  const today = todayDateString();
   const seedDates = [
     "2026-10-05", "2026-10-06", "2026-10-07", "2026-10-08", "2026-10-09",
     "2026-10-12", "2026-10-13", "2026-10-14", "2026-10-15", "2026-10-16",
     "2026-10-19", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23",
-    "2026-10-26", "2026-10-27", "2026-10-28"
+    "2026-10-26", "2026-10-27", "2026-10-28",
+    today
   ];
 
   seedDates.forEach((date, dateIdx) => {
     attendance[date] = {};
     students.forEach((s) => {
       const rollNum = Number(s.rollNumber) || 1;
-      // Deterministic pseudo-random attendance pattern per student
       const hash = (rollNum * 17 + dateIdx * 31) % 100;
 
-      // Certain students have high attendance (>85%), some average (~75%), few at risk (<65%)
+      // Realistic attendance distribution for academic tracking
       if (rollNum === 7 || rollNum === 19 || rollNum === 33 || rollNum === 42) {
-        // High absence defaulters to test shortage alerts
         attendance[date][s.rollNumber] = hash < 45 ? "present" : (hash < 60 ? "late" : "absent");
       } else if (rollNum === 10 || rollNum === 24 || rollNum === 38) {
-        // Borderline ~72%
         attendance[date][s.rollNumber] = hash < 72 ? "present" : (hash < 82 ? "late" : "absent");
       } else {
-        // High attendance students (>88%)
         attendance[date][s.rollNumber] = hash < 88 ? "present" : (hash < 94 ? "late" : "absent");
       }
     });
   });
-
-  // Also seed today's date
-  const today = todayDateString();
-  if (!attendance[today]) {
-    attendance[today] = {};
-    students.forEach((s, idx) => {
-      if (idx < 38) {
-        attendance[today][s.rollNumber] = idx % 9 === 0 ? "absent" : (idx % 14 === 0 ? "late" : "present");
-      }
-    });
-  }
 }
 
 function seedSampleLeaves() {
@@ -727,6 +715,42 @@ function renderTeacherDashboard() {
         navigateTo("teacher-register");
       };
       historyGrid.appendChild(card);
+    });
+  }
+
+  // Populate Enrolled Students Quick Table on Dashboard (All 46 Students)
+  const dashTableBody = document.getElementById("dashboardStudentsTableBody");
+  if (dashTableBody) {
+    dashTableBody.innerHTML = "";
+    students.forEach(s => {
+      const stat = getStudentAttendanceStats(s.rollNumber);
+      const stToday = todayRecord[s.rollNumber] || "unmarked";
+      
+      let chipClass = "safe";
+      if (stat.percentage < 65) chipClass = "danger";
+      else if (stat.percentage < 75) chipClass = "warning";
+
+      let statusBadge = '<span class="badge badge-subtle">Unmarked</span>';
+      if (stToday === "present") statusBadge = '<span class="badge badge-success">✓ Present</span>';
+      else if (stToday === "absent") statusBadge = '<span class="badge badge-danger">✗ Absent</span>';
+      else if (stToday === "late") statusBadge = '<span class="badge badge-warning">⏱ Late</span>';
+
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td><span class="user-avatar" style="width:28px; height:28px; font-size:11px;">#${s.rollNumber}</span></td>
+        <td><strong style="color:var(--text-main);">${s.name}</strong></td>
+        <td><span style="font-size:12px; color:var(--text-body);">${s.fatherName ? 'Father: ' + s.fatherName + ' • ' : ''}${s.village || 'Paderu Agency'}</span></td>
+        <td><span class="badge badge-subtle">${s.className || 'B.Tech CS'} (${s.section || 'Sec-A'})</span></td>
+        <td><span class="percent-chip ${chipClass}">${stat.percentage}%</span></td>
+        <td>${statusBadge}</td>
+        <td style="text-align:center;">
+          <button type="button" class="btn btn-sm btn-outline" onclick="openDossierModal('${s.rollNumber}')" title="View Student Attendance Dossier">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span>Dossier</span>
+          </button>
+        </td>
+      `;
+      dashTableBody.appendChild(tr);
     });
   }
 }

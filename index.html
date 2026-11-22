@@ -450,6 +450,37 @@
               </div>
             </div>
           </div>
+          <!-- Enrolled Students Quick Table on Dashboard (All 46 Students) -->
+          <div class="card mt-4">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">Enrolled Students Attendance Roster (All 46 Students)</h3>
+                <p class="card-subtitle">Active student names, roll numbers, villages, and cumulative attendance percentage</p>
+              </div>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <button type="button" class="btn btn-sm btn-primary" onclick="navigateTo('teacher-register')">Mark Daily Attendance →</button>
+                <button type="button" class="btn btn-sm btn-outline" onclick="navigateTo('teacher-students')">Full Student Directory →</button>
+              </div>
+            </div>
+            <div class="table-container">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Roll #</th>
+                    <th>Student Name</th>
+                    <th>Father's Name & Agency Village</th>
+                    <th>Class / Branch</th>
+                    <th>Overall %</th>
+                    <th>Today Status</th>
+                    <th style="text-align: center;">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="dashboardStudentsTableBody">
+                  <!-- Populated dynamically via JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
         </section>
 
         <!-- ================= PAGE 2: TAKE ATTENDANCE (REGISTER) ================= -->
