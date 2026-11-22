@@ -2981,3 +2981,196 @@ h1, h2, h3, h4, h5, h6 {
     display: none;
   }
 }
+
+
+/* ========================================================
+   ROLE-BASED ACCESS CONTROL (RBAC) STYLING
+   ======================================================== */
+.topbar-roll-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: white;
+  padding: 2px 10px;
+  border-radius: 8px;
+  border: 1.5px solid #10b981;
+}
+
+.topbar-roll-label {
+  font-size: 11px;
+  font-weight: 800;
+  color: #065f46;
+  text-transform: uppercase;
+}
+
+.topbar-rbac-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 14px;
+  border-radius: 9999px;
+  border: 1px solid #10b981;
+  background: #ecfdf5;
+  color: #065f46;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.topbar-rbac-btn:hover {
+  background: #10b981;
+  color: white;
+  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.25);
+}
+
+.rbac-sidebar-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  margin: 8px 0;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.rbac-sidebar-btn:hover {
+  background: #10b981;
+  color: white;
+}
+
+.rbac-modal-shield-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #ecfdf5;
+  border: 2px solid #10b981;
+  color: #059669;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.rbac-active-session-card {
+  background: linear-gradient(135deg, #064e3b, #047857);
+  color: white;
+  border-radius: 14px;
+  padding: 18px 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-shadow: 0 4px 14px rgba(4, 120, 87, 0.2);
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.rbac-session-label {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  color: #a7f3d0;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+  display: block;
+}
+
+.rbac-active-details h3 {
+  font-size: 18px;
+  font-weight: 800;
+  margin: 0 0 4px 0;
+  color: white;
+}
+
+.rbac-active-details p {
+  font-size: 12.5px;
+  color: #d1fae5;
+  margin: 0;
+}
+
+.rbac-role-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.rbac-role-tile {
+  background: white;
+  border: 1.5px solid var(--border-light);
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.rbac-role-tile:hover {
+  border-color: #10b981;
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.12);
+  transform: translateY(-2px);
+}
+
+.rbac-role-tile.active-role {
+  border-color: #10b981;
+  background: #f0fdf4;
+  box-shadow: 0 0 0 2px #10b981;
+}
+
+.role-tile-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.role-tile-icon {
+  font-size: 20px;
+}
+
+.role-tile-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.role-tile-desc {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  line-height: 1.45;
+  margin-bottom: 12px;
+}
+
+.rbac-matrix-table th {
+  background: #f8fafc;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.rbac-matrix-table td {
+  font-size: 12px;
+  padding: 10px 14px;
+  vertical-align: middle;
+}
+
+.btn-outline-purple {
+  border: 1.5px solid #8b5cf6;
+  color: #6d28d9;
+  background: transparent;
+}
+
+.btn-outline-purple:hover {
+  background: #8b5cf6;
+  color: white;
+}

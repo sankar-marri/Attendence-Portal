@@ -29,13 +29,17 @@
 
       <!-- Role Selector Tabs -->
       <div class="role-selector">
-        <button type="button" class="role-tab active" id="tabTeacher" onclick="switchLoginRole('teacher')">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          Faculty / Teacher
+        <button type="button" class="role-tab active" id="tabTeacher" onclick="switchLoginRole('teacher')" title="Faculty & Teacher Access">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>👨‍🏫 Faculty</span>
         </button>
-        <button type="button" class="role-tab" id="tabStudent" onclick="switchLoginRole('student')">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
-          Student Portal
+        <button type="button" class="role-tab" id="tabStudent" onclick="switchLoginRole('student')" title="Roll-Based Student Access (Roll #1 - 46)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+          <span>🎓 Student (Roll #)</span>
+        </button>
+        <button type="button" class="role-tab" id="tabAdmin" onclick="switchLoginRole('admin')" title="ITDA District Administrative Access">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span>🏛️ ITDA Admin</span>
         </button>
       </div>
 
@@ -212,6 +216,13 @@
             <span class="user-sub" id="sidebarUserSub">Department of CSE</span>
           </div>
         </div>
+
+        <!-- Sidebar RBAC Status Pill & Modal Launcher -->
+        <button type="button" class="btn btn-sm btn-outline-success rbac-sidebar-btn" onclick="openRbacModal()" title="Open Role-Based Access Control & Roll Selector">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span id="sidebarRbacRoleLabel">RBAC: Faculty</span>
+        </button>
+
         <button class="btn btn-ghost-danger btn-logout" onclick="handleLogout()">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>
           <span>Sign Out</span>
@@ -250,17 +261,29 @@
           <!-- Unified Portal Mode Switcher -->
           <div class="topbar-mode-switcher" id="topbarModeSwitcher">
             <button type="button" class="mode-switch-btn active" id="modeFaculty" onclick="switchPortalMode('teacher')" title="Switch to Faculty / Teacher Attendance Mode">
-              <span>👨‍🏫 Faculty Portal</span>
+              <span>👨‍🏫 Faculty</span>
             </button>
-            <button type="button" class="mode-switch-btn" id="modeStudent" onclick="switchPortalMode('student')" title="Switch to Student Attendance Hub">
-              <span>🎓 Student Hub</span>
+            <button type="button" class="mode-switch-btn" id="modeStudent" onclick="switchPortalMode('student')" title="Switch to Student Roll-Based Access Hub">
+              <span>🎓 Student (Roll #)</span>
+            </button>
+            <button type="button" class="mode-switch-btn" id="modeAdmin" onclick="switchPortalMode('admin')" title="Switch to ITDA District Administration Mode">
+              <span>🏛️ ITDA Admin</span>
             </button>
           </div>
 
           <!-- Quick Student Selector (Visible in Student Mode) -->
-          <select id="topbarStudentSelect" class="topbar-student-select" style="display:none;" onchange="switchToSpecificStudent(this.value)" title="Choose which student dossier to view">
-            <!-- Populated dynamically via JS with all 46 students -->
-          </select>
+          <div class="topbar-roll-wrap" id="topbarRollWrap" style="display:none;">
+            <label for="topbarStudentSelect" class="topbar-roll-label">Roll #:</label>
+            <select id="topbarStudentSelect" class="topbar-student-select" onchange="switchToSpecificStudent(this.value)" title="Choose which student dossier to view">
+              <!-- Populated dynamically via JS with all 46 students -->
+            </select>
+          </div>
+
+          <!-- RBAC & Permissions Control Button -->
+          <button type="button" class="btn btn-sm btn-outline-success topbar-rbac-btn" onclick="openRbacModal()" title="Role-Based Access Control (RBAC) Permissions Matrix & Roll Switcher">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <span id="topbarRbacBadge">RBAC Permissions</span>
+          </button>
 
           <!-- Active Date Control (Teacher Register) -->
           <div class="topbar-date-badge" id="topbarDateBadge">
@@ -1445,5 +1468,194 @@
 
   <!-- APPLICATION SCRIPT -->
   <script src="script.js"></script>
+
+  <!-- ================= MODAL: ROLE-BASED ACCESS CONTROL (RBAC) & ROLL SELECTOR ================= -->
+  <dialog id="rbacModal" class="app-modal modal-lg">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div style="display:flex; align-items:center; gap:12px;">
+          <div class="rbac-modal-shield-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+          </div>
+          <div>
+            <h2 class="modal-title">Role-Based Access Control (RBAC) & Roll Selector</h2>
+            <p class="modal-subtitle">Enforcing granular permissions between Faculty, Students (Roll 1–46), and ITDA Administration</p>
+          </div>
+        </div>
+        <button type="button" class="modal-close-btn" onclick="closeRbacModal()">✕</button>
+      </div>
+
+      <div class="modal-body" style="padding: 24px;">
+        <!-- Active Session Banner -->
+        <div class="rbac-active-session-card" id="rbacActiveCard">
+          <div class="rbac-active-details">
+            <span class="rbac-session-label">CURRENT ACTIVE SESSION:</span>
+            <h3 id="rbacCurrentUserName">Prof. R. V. Sharma</h3>
+            <p id="rbacCurrentUserRole">Faculty Administrator • APO (Education) ITDA Paderu</p>
+          </div>
+          <div class="rbac-active-badge-wrap">
+            <span class="badge badge-success" id="rbacCurrentBadge" style="font-size: 13px; padding: 6px 14px;">👨‍🏫 Faculty Admin (Full Access)</span>
+          </div>
+        </div>
+
+        <!-- 1-Click Role Switcher & Student Roll Selector -->
+        <div style="margin: 20px 0 24px 0;">
+          <h4 style="font-size: 14px; font-weight: 800; color: var(--text-main); margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="16 11 18 13 22 9"/></svg>
+            SWITCH ACCESS ROLE / STUDENT ROLL NUMBER
+          </h4>
+
+          <div class="rbac-role-grid">
+            <!-- Faculty Role Card -->
+            <div class="rbac-role-tile" id="tileFaculty" onclick="switchPortalMode('teacher'); closeRbacModal();">
+              <div class="role-tile-header">
+                <span class="role-tile-icon">👨‍🏫</span>
+                <span class="role-tile-title">Faculty / Teacher</span>
+              </div>
+              <p class="role-tile-desc">Mark daily attendance, manage students, approve leaves, and access shortage analytics.</p>
+              <button type="button" class="btn btn-sm btn-outline-primary btn-block">Switch to Faculty</button>
+            </div>
+
+            <!-- Student Roll-Based Access Card -->
+            <div class="rbac-role-tile" id="tileStudent">
+              <div class="role-tile-header">
+                <span class="role-tile-icon">🎓</span>
+                <span class="role-tile-title">Student (Roll-Based)</span>
+              </div>
+              <p class="role-tile-desc">View personal attendance, monthly heatmap, subject logs, and apply for student leave.</p>
+              <div style="margin-top: 8px;">
+                <label for="rbacStudentSelect" style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Choose Student Roll #:</label>
+                <select id="rbacStudentSelect" class="form-select form-select-sm" style="margin-bottom: 8px;">
+                  <!-- Populated dynamically via JS -->
+                </select>
+                <button type="button" class="btn btn-sm btn-outline-success btn-block" onclick="activateStudentFromRbac()">Activate Student Roll</button>
+              </div>
+            </div>
+
+            <!-- ITDA District Admin Card -->
+            <div class="rbac-role-tile" id="tileAdmin" onclick="switchPortalMode('admin'); closeRbacModal();">
+              <div class="role-tile-header">
+                <span class="role-tile-icon">🏛️</span>
+                <span class="role-tile-title">ITDA District Admin</span>
+              </div>
+              <p class="role-tile-desc">Executive oversight, ASR District 208 officers directory, and Sachivalayam village compliance.</p>
+              <button type="button" class="btn btn-sm btn-outline-purple btn-block">Switch to Admin</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- RBAC Permissions Matrix Table -->
+        <h4 style="font-size: 14px; font-weight: 800; color: var(--text-main); margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          FORMAL RBAC PERMISSIONS MATRIX
+        </h4>
+
+        <div class="table-responsive" style="border: 1px solid var(--border-light); border-radius: 12px; overflow: hidden;">
+          <table class="data-table rbac-matrix-table">
+            <thead>
+              <tr>
+                <th style="width: 35%;">System Capability / Action</th>
+                <th style="width: 22%; text-align: center;">👨‍🏫 Faculty / Teacher</th>
+                <th style="width: 22%; text-align: center;">🎓 Student (Roll-Based)</th>
+                <th style="width: 21%; text-align: center;">🏛️ ITDA Admin</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><b>Mark Daily Attendance</b><br><span class="text-muted text-xs">Record Present, Absent, Late in Register</span></td>
+                <td style="text-align: center;"><span class="badge badge-success">✓ Authorized</span></td>
+                <td style="text-align: center;"><span class="badge badge-danger">✕ Restricted</span></td>
+                <td style="text-align: center;"><span class="badge badge-success">✓ Authorized</span></td>
+              </tr>
+              <tr>
+                <td><b>Enroll & Edit Students</b><br><span class="text-muted text-xs">Add new student, modify village, father name</span></td>
+                <td style="text-align: center;"><span class="badge badge-success">✓ Authorized</span></td>
+                <td style="text-align: center;"><span class="badge badge-danger">✕ Restricted</span></td>
+                <td style="text-align: center;"><span class="badge badge-success">✓ Authorized</span></td>
+              </tr>
+              <tr>
+                <td><b>Delete Student Records</b><br><span class="text-muted text-xs">Remove student from institutional roster</span></td>
+                <td style="text-align: center;"><span class="badge badge-warning">⚠ With Confirmation</span></td>
+                <td style="text-align: center;"><span class="badge badge-danger">✕ Restricted</span></td>
+                <td style="text-align: center;"><span class="badge badge-success">✓ Full Authority</span></td>
+              </tr>
+              <tr>
+                <td><b>Approve / Reject Leaves</b><br><span class="text-muted text-xs">Review medical and duty leave applications</span></td>
+                <td style="text-align: center;"><span class="badge badge-success">✓ Authorized</span></td>
+                <td style="text-align: center;"><span class="badge badge-danger">✕ Restricted</span></td>
+                <td style="text-align: center;"><span class="badge badge-success">✓ Authorized</span></td>
+              </tr>
+              <tr>
+                <td><b>View Personal Attendance</b><br><span class="text-muted text-xs">Access individual percentage and daily logs</span></td>
+                <td style="text-align: center;"><span class="badge badge-subtle">👀 View as Dossier</span></td>
+                <td style="text-align: center;"><span class="badge badge-success">✓ Primary View (Own Roll #)</span></td>
+                <td style="text-align: center;"><span class="badge badge-subtle">👀 Master Audit</span></td>
+              </tr>
+              <tr>
+                <td><b>Apply for Leave</b><br><span class="text-muted text-xs">Submit absence reason and date range</span></td>
+                <td style="text-align: center;"><span class="badge badge-subtle">N/A</span></td>
+                <td style="text-align: center;"><span class="badge badge-success">✓ Authorized</span></td>
+                <td style="text-align: center;"><span class="badge badge-subtle">N/A</span></td>
+              </tr>
+              <tr>
+                <td><b>ASR Officers & 236 Villages</b><br><span class="text-muted text-xs">Public governance contact directory 2026</span></td>
+                <td style="text-align: center;"><span class="badge badge-success">✓ Open Access</span></td>
+                <td style="text-align: center;"><span class="badge badge-success">✓ Open Access</span></td>
+                <td style="text-align: center;"><span class="badge badge-success">✓ Open Access</span></td>
+              </tr>
+              <tr>
+                <td><b>Export Official CSV Reports</b><br><span class="text-muted text-xs">Attendance register, officers, and villages</span></td>
+                <td style="text-align: center;"><span class="badge badge-success">✓ Full CSV Export</span></td>
+                <td style="text-align: center;"><span class="badge badge-subtle">Personal Slip Only</span></td>
+                <td style="text-align: center;"><span class="badge badge-success">✓ Full CSV Export</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeRbacModal()">Close</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ================= MODAL: RBAC ACCESS DENIED (403) ================= -->
+  <dialog id="rbacDeniedModal" class="app-modal">
+    <div class="modal-card" style="max-width: 520px;">
+      <div class="modal-header" style="border-bottom: 2px solid #ef4444;">
+        <div style="display: flex; align-items: center; gap: 12px;">
+          <div style="width: 44px; height: 44px; border-radius: 12px; background: #fef2f2; border: 2px solid #ef4444; display: flex; align-items: center; justify-content: center; color: #dc2626;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          </div>
+          <div>
+            <h2 class="modal-title" style="color: #dc2626;">Access Denied (403 Forbidden)</h2>
+            <p class="modal-subtitle">Role-Based Access Control (RBAC) Enforcement</p>
+          </div>
+        </div>
+        <button type="button" class="modal-close-btn" onclick="closeRbacDeniedModal()">✕</button>
+      </div>
+
+      <div class="modal-body" style="padding: 24px;">
+        <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; padding: 14px; margin-bottom: 16px;">
+          <p style="font-size: 13.5px; color: #991b1b; font-weight: 600; line-height: 1.5; margin: 0;" id="rbacDeniedMessage">
+            You do not have permission to perform this action.
+          </p>
+        </div>
+
+        <div style="font-size: 12.5px; color: var(--text-muted); line-height: 1.6;">
+          <p><b>Your Current Role:</b> <span id="rbacDeniedCurrentRole">Student (Roll-Based)</span></p>
+          <p><b>Required Privilege:</b> <span id="rbacDeniedRequiredRole">Faculty / Administrator</span></p>
+          <p style="margin-top: 10px;">To perform administrative actions like marking attendance or enrolling students, switch to the <b>Faculty</b> or <b>Admin</b> role.</p>
+        </div>
+      </div>
+
+      <div class="modal-footer" style="gap: 10px;">
+        <button type="button" class="btn btn-outline" onclick="closeRbacDeniedModal()">Stay on Current Page</button>
+        <button type="button" class="btn btn-primary" onclick="switchPortalMode('teacher'); closeRbacDeniedModal();">Switch to Faculty Role</button>
+      </div>
+    </div>
+  </dialog>
+
 </body>
 </html>

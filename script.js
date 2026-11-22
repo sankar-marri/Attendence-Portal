@@ -301,22 +301,37 @@ function selectDemoStudent(roll) {
 function switchLoginRole(role) {
   const tabTeacher = document.getElementById("tabTeacher");
   const tabStudent = document.getElementById("tabStudent");
+  const tabAdmin = document.getElementById("tabAdmin");
   const teacherForm = document.getElementById("teacherLoginForm");
   const studentForm = document.getElementById("studentLoginForm");
   const errorMsg = document.getElementById("loginError");
 
   if (errorMsg) errorMsg.textContent = "";
 
+  tabTeacher?.classList.remove("active");
+  tabStudent?.classList.remove("active");
+  tabAdmin?.classList.remove("active");
+
   if (role === "teacher") {
-    tabTeacher.classList.add("active");
-    tabStudent.classList.remove("active");
-    teacherForm.classList.remove("hidden");
-    studentForm.classList.add("hidden");
+    tabTeacher?.classList.add("active");
+    teacherForm?.classList.remove("hidden");
+    studentForm?.classList.add("hidden");
+    const uInput = document.getElementById("teacherUser");
+    const pInput = document.getElementById("teacherPass");
+    if (uInput) uInput.value = "teacher";
+    if (pInput) pInput.value = "teach123";
+  } else if (role === "admin") {
+    tabAdmin?.classList.add("active");
+    teacherForm?.classList.remove("hidden");
+    studentForm?.classList.add("hidden");
+    const uInput = document.getElementById("teacherUser");
+    const pInput = document.getElementById("teacherPass");
+    if (uInput) uInput.value = "admin";
+    if (pInput) pInput.value = "admin123";
   } else {
-    tabTeacher.classList.remove("active");
-    tabStudent.classList.add("active");
-    teacherForm.classList.add("hidden");
-    studentForm.classList.remove("hidden");
+    tabStudent?.classList.add("active");
+    teacherForm?.classList.add("hidden");
+    studentForm?.classList.remove("hidden");
   }
 }
 
@@ -329,12 +344,12 @@ function handleTeacherLogin(event) {
   const match = FACULTY_CREDS.find(c => c.username.toLowerCase() === username.toLowerCase() && c.password === password);
 
   if (!match) {
-    if (errorMsg) errorMsg.textContent = "Invalid faculty credentials. Demo: teacher / teach123";
+    if (errorMsg) errorMsg.textContent = "Invalid credentials. Demo: teacher / teach123 or admin / admin123";
     return;
   }
 
   currentUser = {
-    role: "teacher",
+    role: match.username === "admin" ? "admin" : "teacher",
     username: match.username,
     displayName: match.name,
     designation: match.role
@@ -417,37 +432,61 @@ function setupUserShell() {
 
   const modeFac = document.getElementById("modeFaculty");
   const modeStud = document.getElementById("modeStudent");
+  const modeAdm = document.getElementById("modeAdmin");
+  const topbarRollWrap = document.getElementById("topbarRollWrap");
   const topbarStudentSelect = document.getElementById("topbarStudentSelect");
+  const sidebarRbacLabel = document.getElementById("sidebarRbacRoleLabel");
+  const topbarRbacBadge = document.getElementById("topbarRbacBadge");
 
-  if (currentUser.role === "teacher") {
-    modeFac?.classList.add("active");
-    modeStud?.classList.remove("active");
+  if (currentUser.role === "teacher" || currentUser.role === "admin") {
+    if (currentUser.role === "admin") {
+      modeFac?.classList.remove("active");
+      modeStud?.classList.remove("active");
+      modeAdm?.classList.add("active");
+      sidebarRolePill.textContent = "ITDA Admin";
+      sidebarAvatar.textContent = "A";
+      sidebarAvatar.style.background = "#6d28d9";
+      topbarRoleBadge.textContent = "District Admin";
+      if (sidebarRbacLabel) sidebarRbacLabel.textContent = "RBAC: Admin";
+      if (topbarRbacBadge) topbarRbacBadge.textContent = "Role: Admin";
+    } else {
+      modeFac?.classList.add("active");
+      modeStud?.classList.remove("active");
+      modeAdm?.classList.remove("active");
+      sidebarRolePill.textContent = "Faculty";
+      sidebarAvatar.textContent = "F";
+      sidebarAvatar.style.background = "var(--primary)";
+      topbarRoleBadge.textContent = "Faculty Admin";
+      if (sidebarRbacLabel) sidebarRbacLabel.textContent = "RBAC: Faculty";
+      if (topbarRbacBadge) topbarRbacBadge.textContent = "Role: Faculty";
+    }
+    if (topbarRollWrap) topbarRollWrap.style.display = "none";
     if (topbarStudentSelect) topbarStudentSelect.style.display = "none";
     teacherNav.classList.remove("hidden");
     studentNav.classList.add("hidden");
-    sidebarRolePill.textContent = "Faculty";
-    sidebarAvatar.textContent = "F";
-    sidebarAvatar.style.background = "var(--primary)";
     sidebarUserName.textContent = currentUser.displayName;
     sidebarUserSub.textContent = currentUser.designation || "ITDA Paderu • ASR District";
-    topbarRoleBadge.textContent = "Faculty Admin";
     if (teacherTopbarActions) teacherTopbarActions.classList.remove("hidden");
     updatePendingLeavesBadge();
   } else {
     modeFac?.classList.remove("active");
     modeStud?.classList.add("active");
+    modeAdm?.classList.remove("active");
+    if (topbarRollWrap) topbarRollWrap.style.display = "inline-flex";
     if (topbarStudentSelect) {
       topbarStudentSelect.style.display = "inline-block";
       topbarStudentSelect.value = currentUser.rollNumber;
     }
+    if (sidebarRbacLabel) sidebarRbacLabel.textContent = "RBAC: Roll #" + currentUser.rollNumber;
+    if (topbarRbacBadge) topbarRbacBadge.textContent = "Roll #" + currentUser.rollNumber;
     teacherNav.classList.add("hidden");
     studentNav.classList.remove("hidden");
-    sidebarRolePill.textContent = "Student";
+    sidebarRolePill.textContent = "Student #" + currentUser.rollNumber;
     sidebarAvatar.textContent = (currentUser.displayName || "S").charAt(0).toUpperCase();
     sidebarAvatar.style.background = "var(--accent-purple)";
     sidebarUserName.textContent = currentUser.displayName;
-    sidebarUserSub.textContent = `Roll No: ${currentUser.rollNumber} • ITDA Paderu`;
-    topbarRoleBadge.textContent = `Student #${currentUser.rollNumber}`;
+    sidebarUserSub.textContent = "Roll No: " + currentUser.rollNumber + " • ITDA Paderu";
+    topbarRoleBadge.textContent = "Student #" + currentUser.rollNumber;
     if (teacherTopbarActions) teacherTopbarActions.classList.add("hidden");
   }
 }
@@ -487,6 +526,23 @@ function toggleSidebar(open) {
 // ========================================================
 function navigateTo(pageId) {
   toggleSidebar(false);
+
+  // RBAC ROUTE GUARD: Protect Faculty/Teacher pages from unauthorized Student access
+  const teacherRestrictedPages = [
+    "teacher-dashboard",
+    "teacher-register",
+    "teacher-students",
+    "teacher-leaves",
+    "teacher-analytics"
+  ];
+
+  if (currentUser && currentUser.role === "student" && teacherRestrictedPages.includes(pageId)) {
+    showRbacDenied(
+      "Access " + pageId.replace("teacher-", "Faculty ").toUpperCase(),
+      "Faculty / Administration"
+    );
+    return;
+  }
 
   // Hide all pages
   document.querySelectorAll(".content-view").forEach(p => p.classList.add("hidden"));
@@ -897,6 +953,11 @@ function renderAttendanceRegister() {
 }
 
 function markStudentAttendance(rollNumber, status) {
+  // RBAC GUARD: Only Faculty and Admin can mark attendance
+  if (!hasPermission("mark_attendance")) {
+    showRbacDenied("Mark Student Attendance", "Faculty / Administration");
+    return;
+  }
   if (!attendance[selectedRegisterDate]) {
     attendance[selectedRegisterDate] = {};
   }
@@ -1028,6 +1089,11 @@ function renderStudentsDirectory() {
 // ADMISSION MODAL (ADD NEW STUDENT WITH ALL DETAILS)
 // ========================================================
 function openAdmissionModal() {
+  // RBAC GUARD: Only Faculty and Admin can enroll new students
+  if (!hasPermission("add_student")) {
+    showRbacDenied("Enroll New Student", "Faculty / Administration");
+    return;
+  }
   const modal = document.getElementById("newStudentModal");
   const form = document.getElementById("newStudentForm");
   form.reset();
@@ -1100,6 +1166,11 @@ function handleSaveNewStudent(event) {
 // EDIT STUDENT PROFILE MODAL
 // ========================================================
 function openEditModal(rollNumber) {
+  // RBAC GUARD: Only Faculty and Admin can edit student records
+  if (!hasPermission("edit_student")) {
+    showRbacDenied("Edit Student Record", "Faculty / Administration");
+    return;
+  }
   const student = students.find(s => s.rollNumber === rollNumber);
   if (!student) return;
 
@@ -1159,6 +1230,11 @@ function handleSaveEditedStudent(event) {
 }
 
 function deleteStudent(rollNumber) {
+  // RBAC GUARD: Only Faculty and Admin can delete student records
+  if (!hasPermission("delete_student")) {
+    showRbacDenied("Delete Student Record", "Faculty / Administration");
+    return;
+  }
   const student = students.find(s => s.rollNumber === rollNumber);
   if (!student) return;
 
@@ -1328,6 +1404,11 @@ function filterLeaveRequests(status, element) {
 }
 
 function decideLeave(leaveId, decision) {
+  // RBAC GUARD: Only Faculty and Admin can approve or reject leaves
+  if (!hasPermission("approve_leave")) {
+    showRbacDenied("Approve / Reject Student Leaves", "Faculty / Administration");
+    return;
+  }
   const target = leaves.find(l => l.id === leaveId);
   if (!target) return;
   target.status = decision;
@@ -7582,7 +7663,15 @@ function getFallbackStudents() {
 function switchPortalMode(role) {
   const modeFac = document.getElementById("modeFaculty");
   const modeStud = document.getElementById("modeStudent");
+  const modeAdm = document.getElementById("modeAdmin");
+  const topbarRollWrap = document.getElementById("topbarRollWrap");
   const topbarStudentSelect = document.getElementById("topbarStudentSelect");
+  const sidebarRbacLabel = document.getElementById("sidebarRbacRoleLabel");
+  const topbarRbacBadge = document.getElementById("topbarRbacBadge");
+
+  modeFac?.classList.remove("active");
+  modeStud?.classList.remove("active");
+  modeAdm?.classList.remove("active");
 
   if (role === "teacher") {
     currentUser = {
@@ -7592,14 +7681,30 @@ function switchPortalMode(role) {
       designation: "APO (Education) • ITDA Paderu"
     };
     modeFac?.classList.add("active");
-    modeStud?.classList.remove("active");
-    if (topbarStudentSelect) topbarStudentSelect.style.display = "none";
+    if (topbarRollWrap) topbarRollWrap.style.display = "none";
+    if (sidebarRbacLabel) sidebarRbacLabel.textContent = "RBAC: Faculty";
+    if (topbarRbacBadge) topbarRbacBadge.textContent = "Role: Faculty";
     saveToStorage();
     setupUserShell();
     navigateTo("teacher-dashboard");
-    toast("Switched to Faculty / Teacher Administration Mode", "info");
+    toast("Switched to Faculty / Teacher Mode (Full Attendance Authority)", "info");
+  } else if (role === "admin") {
+    currentUser = {
+      role: "admin",
+      username: "admin",
+      displayName: "Project Officer (PO - IAS Cadre)",
+      designation: "ITDA Paderu • ASR District Administration"
+    };
+    modeAdm?.classList.add("active");
+    if (topbarRollWrap) topbarRollWrap.style.display = "none";
+    if (sidebarRbacLabel) sidebarRbacLabel.textContent = "RBAC: ITDA Admin";
+    if (topbarRbacBadge) topbarRbacBadge.textContent = "Role: ITDA Admin";
+    saveToStorage();
+    setupUserShell();
+    navigateTo("teacher-dashboard");
+    toast("Switched to ITDA District Administration Mode (Full Audit Oversight)", "info");
   } else {
-    // Default to student 1 or current student
+    // Default to student 1 or existing roll
     const defaultStudent = students[0] || getFallbackStudents()[0];
     currentUser = {
       role: "student",
@@ -7607,16 +7712,17 @@ function switchPortalMode(role) {
       displayName: defaultStudent.name,
       studentData: defaultStudent
     };
-    modeFac?.classList.remove("active");
     modeStud?.classList.add("active");
+    if (topbarRollWrap) topbarRollWrap.style.display = "inline-flex";
     if (topbarStudentSelect) {
-      topbarStudentSelect.style.display = "inline-block";
       topbarStudentSelect.value = defaultStudent.rollNumber;
     }
+    if (sidebarRbacLabel) sidebarRbacLabel.textContent = "RBAC: Student #" + defaultStudent.rollNumber;
+    if (topbarRbacBadge) topbarRbacBadge.textContent = "Roll #" + defaultStudent.rollNumber;
     saveToStorage();
     setupUserShell();
     navigateTo("student-dashboard");
-    toast("Switched to Student Portal Hub (" + defaultStudent.name + ")", "info");
+    toast("Activated Student Roll-Based Access: #" + defaultStudent.rollNumber + " " + defaultStudent.name, "info");
   }
 }
 
@@ -7651,4 +7757,162 @@ function populateTopbarStudentDropdown() {
     }
     select.appendChild(opt);
   });
+}
+
+
+// ========================================================
+// ROLE-BASED ACCESS CONTROL (RBAC) & PERMISSION ENGINE
+// ========================================================
+const RBAC_ROLES = {
+  teacher: {
+    id: "teacher",
+    name: "Faculty / Teacher",
+    badge: "👨‍🏫 Faculty Admin",
+    defaultUser: {
+      displayName: "Prof. R. V. Sharma",
+      designation: "APO (Education) • ITDA Paderu",
+      department: "Tribal Welfare Higher Education"
+    },
+    permissions: [
+      "mark_attendance",
+      "add_student",
+      "edit_student",
+      "delete_student",
+      "approve_leave",
+      "view_analytics",
+      "export_reports",
+      "view_directory",
+      "manage_classes"
+    ]
+  },
+  student: {
+    id: "student",
+    name: "Student (Roll-Based Access)",
+    badge: "🎓 Student Access",
+    permissions: [
+      "view_own_attendance",
+      "view_own_calendar",
+      "view_own_subjects",
+      "apply_leave",
+      "view_own_profile",
+      "view_directory"
+    ]
+  },
+  admin: {
+    id: "admin",
+    name: "ITDA District Administration",
+    badge: "🏛️ ITDA District Admin",
+    defaultUser: {
+      displayName: "Project Officer (PO - IAS Cadre)",
+      designation: "ITDA Paderu • Alluri Sitharama Raju District",
+      department: "District Administration & Tribal Welfare"
+    },
+    permissions: [
+      "mark_attendance",
+      "add_student",
+      "edit_student",
+      "delete_student",
+      "approve_leave",
+      "view_analytics",
+      "export_reports",
+      "view_directory",
+      "manage_classes",
+      "admin_audit",
+      "manage_officers"
+    ]
+  }
+};
+
+function hasPermission(permissionName) {
+  if (!currentUser) return false;
+  const role = currentUser.role || "student";
+  const roleConfig = RBAC_ROLES[role];
+  if (!roleConfig) return false;
+  return roleConfig.permissions.includes(permissionName);
+}
+
+function showRbacDenied(actionName, requiredRole = "Faculty / Administration") {
+  const modal = document.getElementById("rbacDeniedModal");
+  const msgEl = document.getElementById("rbacDeniedMessage");
+  const curRoleEl = document.getElementById("rbacDeniedCurrentRole");
+  const reqRoleEl = document.getElementById("rbacDeniedRequiredRole");
+
+  const currentRoleName = currentUser ? (currentUser.role === "student" ? ("Student (Roll #" + currentUser.rollNumber + " - " + currentUser.displayName + ")") : RBAC_ROLES[currentUser.role]?.name) : "Guest";
+
+  if (msgEl) {
+    msgEl.textContent = 'Access Restricted: You attempted to "' + actionName + '". Under Role-Based Access Control (RBAC), your current role does not have authorization for this operation.';
+  }
+  if (curRoleEl) curRoleEl.textContent = currentRoleName;
+  if (reqRoleEl) reqRoleEl.textContent = requiredRole;
+
+  if (modal) {
+    modal.showModal();
+  } else {
+    toast('Access Denied (403): "' + actionName + '" requires ' + requiredRole + ' privileges.', 'danger');
+  }
+}
+
+function closeRbacDeniedModal() {
+  const modal = document.getElementById("rbacDeniedModal");
+  if (modal) modal.close();
+}
+
+function openRbacModal() {
+  const modal = document.getElementById("rbacModal");
+  if (!modal) return;
+
+  // Sync active user details
+  const nameEl = document.getElementById("rbacCurrentUserName");
+  const roleEl = document.getElementById("rbacCurrentUserRole");
+  const badgeEl = document.getElementById("rbacCurrentBadge");
+  const sLabel = document.getElementById("sidebarRbacRoleLabel");
+  const tBadge = document.getElementById("topbarRbacBadge");
+
+  const role = currentUser ? currentUser.role : "teacher";
+  const roleConfig = RBAC_ROLES[role] || RBAC_ROLES.teacher;
+
+  if (nameEl) nameEl.textContent = currentUser ? currentUser.displayName : "Faculty Admin";
+  if (roleEl) {
+    if (role === "student") {
+      roleEl.textContent = "Roll #" + currentUser.rollNumber + " • " + (currentUser.studentData?.branch || "B.Tech CS") + " • Village: " + (currentUser.studentData?.village || "ASR Agency");
+    } else {
+      roleEl.textContent = currentUser?.designation || roleConfig.name;
+    }
+  }
+  if (badgeEl) badgeEl.textContent = roleConfig.badge;
+
+  // Highlight active role tile
+  document.querySelectorAll(".rbac-role-tile").forEach(t => t.classList.remove("active-role"));
+  if (role === "teacher") document.getElementById("tileFaculty")?.classList.add("active-role");
+  else if (role === "student") document.getElementById("tileStudent")?.classList.add("active-role");
+  else if (role === "admin") document.getElementById("tileAdmin")?.classList.add("active-role");
+
+  // Populate student select in RBAC modal
+  const rbacSel = document.getElementById("rbacStudentSelect");
+  if (rbacSel) {
+    rbacSel.innerHTML = "";
+    students.forEach(s => {
+      const opt = document.createElement("option");
+      opt.value = s.rollNumber;
+      opt.textContent = "Roll #" + s.rollNumber + " - " + s.name + " (" + (s.village || "Agency") + ")";
+      if (role === "student" && String(currentUser?.rollNumber) === String(s.rollNumber)) {
+        opt.selected = true;
+      }
+      rbacSel.appendChild(opt);
+    });
+  }
+
+  modal.showModal();
+}
+
+function closeRbacModal() {
+  const modal = document.getElementById("rbacModal");
+  if (modal) modal.close();
+}
+
+function activateStudentFromRbac() {
+  const rbacSel = document.getElementById("rbacStudentSelect");
+  const roll = rbacSel ? rbacSel.value : 1;
+  switchToSpecificStudent(roll);
+  closeRbacModal();
 }
