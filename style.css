@@ -1900,6 +1900,384 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 /* ========================================================
+   PADERU ITDA EMBLEM LOGO & INSTITUTIONAL BULLETIN STYLES
+   ======================================================== */
+.itda-brand-badge {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 2px solid var(--border-light);
+  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f0fdf4;
+  flex-shrink: 0;
+}
+
+.login-itda-logo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 50%;
+  transform: scale(1.6);
+  display: block;
+}
+
+.itda-emblem-wrap {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1.5px solid var(--border-light);
+  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f0fdf4;
+  flex-shrink: 0;
+  transition: transform var(--transition-fast);
+}
+
+.sidebar-logo:hover .itda-emblem-wrap {
+  transform: scale(1.05);
+}
+
+.itda-emblem-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 50%;
+  transform: scale(1.6);
+  display: block;
+}
+
+.itda-agency-tag {
+  background: var(--success-light);
+  color: var(--success-dark);
+  border: 1px solid var(--success-border);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.itda-info-topbar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: #f0fdf4;
+  border-color: #a7f3d0;
+  color: #065f46;
+  font-weight: 700;
+}
+
+.itda-info-topbar-btn:hover {
+  background: #dcfce7;
+  border-color: #6ee7b7;
+}
+
+.itda-tiny-icon {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  object-fit: cover;
+  object-position: 50% 50%;
+  transform: scale(1.4);
+}
+
+/* ITDA Banner Card in Dashboard */
+.itda-banner-card {
+  background: linear-gradient(135deg, #064e3b, #047857 70%, #059669);
+  border-radius: var(--radius-lg);
+  padding: 24px 28px;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  box-shadow: 0 10px 30px rgba(5, 150, 105, 0.22);
+  position: relative;
+  overflow: hidden;
+}
+
+.itda-banner-card::before {
+  content: "";
+  position: absolute;
+  top: -50px;
+  right: -50px;
+  width: 200px;
+  height: 200px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.15), transparent 70%);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.itda-banner-left {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  z-index: 2;
+}
+
+.itda-banner-badge {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+  color: #a7f3d0;
+  text-transform: uppercase;
+}
+
+.itda-banner-left h2 {
+  color: white;
+  font-size: clamp(18px, 2.4vw, 24px);
+  font-weight: 800;
+  margin: 0;
+}
+
+.itda-banner-left p {
+  color: #d1fae5;
+  font-size: 13px;
+  margin: 0 0 10px;
+  line-height: 1.4;
+}
+
+.itda-news-ticker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: rgba(0, 0, 0, 0.22);
+  backdrop-filter: blur(6px);
+  padding: 8px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  flex-wrap: wrap;
+}
+
+.news-tag {
+  background: #f59e0b;
+  color: #78350f;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 4px;
+  letter-spacing: 0.5px;
+}
+
+.news-text {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: white;
+  flex: 1;
+}
+
+.btn-outline-white {
+  background: rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: white;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 5px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 11.5px;
+  transition: var(--transition-fast);
+}
+
+.btn-outline-white:hover {
+  background: white;
+  color: #064e3b;
+}
+
+.itda-banner-right {
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: transform var(--transition-fast);
+  z-index: 2;
+}
+
+.itda-banner-right:hover {
+  transform: scale(1.03);
+}
+
+.itda-banner-preview {
+  width: 220px;
+  height: 95px;
+  object-fit: cover;
+  border-radius: var(--radius-md);
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.25);
+  display: block;
+}
+
+/* ITDA Info Modal Styles */
+.itda-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding-top: 4px;
+}
+
+.itda-full-banner-wrap {
+  width: 100%;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  border: 1px solid var(--border-light);
+  box-shadow: var(--shadow-sm);
+}
+
+.itda-full-banner-img {
+  width: 100%;
+  height: auto;
+  max-height: 230px;
+  object-fit: cover;
+  display: block;
+}
+
+.itda-report-card {
+  padding: 18px 20px;
+  background: #fefce8;
+  border: 1.5px solid #fef08a;
+  border-radius: var(--radius-md);
+}
+
+.itda-report-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.itda-report-badge {
+  background: #f59e0b;
+  color: #78350f;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 4px;
+  letter-spacing: 0.5px;
+}
+
+.itda-report-title {
+  font-size: 17px;
+  font-weight: 800;
+  color: #713f12;
+  margin-bottom: 8px;
+}
+
+.itda-report-desc {
+  font-size: 13px;
+  color: #854d0e;
+  line-height: 1.5;
+  margin-bottom: 10px;
+}
+
+.itda-report-action {
+  margin-top: 12px;
+}
+
+.itda-facts-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+
+.itda-fact-card {
+  padding: 14px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.itda-fact-card .fact-label {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--text-muted);
+  letter-spacing: 0.5px;
+}
+
+.itda-fact-card strong {
+  font-size: 18px;
+  color: var(--primary);
+}
+
+.itda-fact-card p {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+
+.itda-mandals-box {
+  padding: 14px 16px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+}
+
+.itda-mandals-box h4 {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text-main);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 10px;
+}
+
+.mandals-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mandals-pills span {
+  font-size: 11.5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: white;
+  border: 1px solid var(--border-light);
+  color: var(--text-body);
+  font-weight: 600;
+}
+
+.itda-mission-card {
+  padding: 16px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: var(--radius-md);
+}
+
+.itda-mission-card h4 {
+  font-size: 13px;
+  font-weight: 800;
+  color: #1e40af;
+  margin-bottom: 6px;
+}
+
+.itda-mission-card p {
+  font-size: 12.5px;
+  color: #1e3a8a;
+  line-height: 1.5;
+}
+
+@media (max-width: 900px) {
+  .itda-banner-card {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .itda-banner-preview {
+    width: 100%;
+    height: 120px;
+  }
+  .itda-facts-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* ========================================================
    RESPONSIVE DESIGN (TABLETS & MOBILE)
    ======================================================== */
 @media (max-width: 1080px) {

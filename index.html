@@ -18,12 +18,12 @@
 
     <div class="login-card">
       <div class="login-brand">
-        <div class="brand-badge">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"></path><path d="M6 6h10"></path><path d="M6 10h10"></path><path d="m9 16 2 2 4-4"></path></svg>
+        <div class="itda-brand-badge">
+          <img src="itda_logo.jpg" alt="Paderu ITDA Logo" class="login-itda-logo">
         </div>
         <div>
-          <h2>SmartAttendance</h2>
-          <p class="brand-tagline">Campus Attendance & Student Records</p>
+          <h2>Paderu ITDA</h2>
+          <p class="brand-tagline">Integrated Tribal Development Agency • Govt. of AP</p>
         </div>
       </div>
 
@@ -115,10 +115,12 @@
     <!-- SIDEBAR NAVIGATION -->
     <aside class="app-sidebar" id="appSidebar">
       <div class="sidebar-header">
-        <div class="sidebar-logo">
-          <span class="logo-mark">SA</span>
+        <div class="sidebar-logo" onclick="openItdaInfoModal()" style="cursor: pointer;" title="Click for ITDA Paderu Information">
+          <div class="itda-emblem-wrap">
+            <img src="itda_logo.jpg" alt="Paderu ITDA Emblem" class="itda-emblem-img">
+          </div>
           <div class="logo-text">
-            <h3>SmartPortal</h3>
+            <h3>Paderu ITDA</h3>
             <span class="role-pill" id="sidebarRolePill">Faculty</span>
           </div>
         </div>
@@ -149,6 +151,10 @@
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
           Analytics & Shortage
         </button>
+        <button type="button" class="nav-item itda-info-nav" onclick="openItdaInfoModal()">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+          ITDA Paderu Profile
+        </button>
       </nav>
 
       <!-- STUDENT NAVIGATION LINKS -->
@@ -173,6 +179,10 @@
         <button class="nav-item" data-page="student-profile" onclick="navigateTo('student-profile')">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 1 0-16 0"/></svg>
           My Profile & ID Slip
+        </button>
+        <button type="button" class="nav-item itda-info-nav" onclick="openItdaInfoModal()">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+          ITDA Paderu Info
         </button>
       </nav>
 
@@ -202,7 +212,10 @@
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
           </button>
           <div class="page-title-box">
-            <h1 id="pageTitle">Attendance Dashboard</h1>
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <h1 id="pageTitle">Attendance Dashboard</h1>
+              <span class="badge badge-subtle itda-agency-tag">ITDA Paderu (ASR Dist.)</span>
+            </div>
             <p class="text-muted" id="pageSubtitle">Real-time attendance metrics and student registry</p>
           </div>
         </div>
@@ -213,6 +226,12 @@
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>
             <span id="currentDateDisplay">Today</span>
           </div>
+
+          <!-- Quick ITDA Info Button -->
+          <button type="button" class="btn btn-sm btn-outline itda-info-topbar-btn" onclick="openItdaInfoModal()" title="View ITDA Paderu Profile & Deccan Chronicle Report">
+            <img src="itda_logo.jpg" class="itda-tiny-icon" alt="">
+            <span>ITDA Notice</span>
+          </button>
 
           <!-- Quick Action Button in Topbar (For Teachers) -->
           <div id="teacherTopbarActions">
@@ -235,6 +254,24 @@
 
         <!-- ================= PAGE 1: TEACHER DASHBOARD ================= -->
         <section id="page-teacher-dashboard" class="content-view">
+
+          <!-- PADERU ITDA LEADERSHIP & INSTITUTIONAL NOTICE BANNER -->
+          <div class="itda-banner-card mb-4">
+            <div class="itda-banner-left">
+              <div class="itda-banner-badge">GOVERNMENT OF ANDHRA PRADESH • TRIBAL WELFARE DEPARTMENT</div>
+              <h2>Integrated Tribal Development Agency (ITDA) — Paderu</h2>
+              <p>Alluri Sitharama Raju (ASR) District • Serving ~7.5 Lakh tribal population across 11 scheduled agency mandals.</p>
+              <div class="itda-news-ticker">
+                <span class="news-tag">LEADERSHIP REPORT</span>
+                <span class="news-text">"AP's Largest Populated Paderu ITDA Facing Leadership Vacuum" — Deccan Chronicle</span>
+                <button type="button" class="btn btn-sm btn-outline-white" onclick="openItdaInfoModal()">View Full Brief & Link →</button>
+              </div>
+            </div>
+            <div class="itda-banner-right" onclick="openItdaInfoModal()" title="Click to view full Paderu ITDA institutional profile">
+              <img src="itda_logo.jpg" alt="Paderu ITDA AP Govt Seal" class="itda-banner-preview">
+            </div>
+          </div>
+
           <!-- KPI Cards Row -->
           <div class="kpi-grid">
             <div class="kpi-card purple">
@@ -1106,6 +1143,101 @@
 
       <div class="modal-footer">
         <button type="button" class="btn btn-outline" onclick="closeDossierModal()">Close</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ================= MODAL: ITDA PADERU INSTITUTIONAL INFO & REPORT ================= -->
+  <dialog id="itdaInfoModal" class="app-modal modal-lg">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title">Integrated Tribal Development Agency (ITDA) — Paderu</h2>
+          <p class="modal-subtitle">Alluri Sitharama Raju (ASR) District • Government of Andhra Pradesh</p>
+        </div>
+        <button type="button" class="modal-close-btn" onclick="closeItdaInfoModal()">✕</button>
+      </div>
+
+      <div class="itda-modal-body">
+        <!-- Full Image Banner as requested -->
+        <div class="itda-full-banner-wrap">
+          <img src="itda_logo.jpg" alt="Paderu ITDA Facing Leadership Vacuum Banner" class="itda-full-banner-img">
+        </div>
+
+        <!-- News Flash Box based on https://share.google/NqrRj5sISUyjkEq0n -->
+        <div class="itda-report-card">
+          <div class="itda-report-header">
+            <span class="itda-report-badge">ADMINISTRATIVE REPORT</span>
+            <span class="text-muted text-sm">Source: Deccan Chronicle Special Report</span>
+          </div>
+          <h3 class="itda-report-title">AP's Largest Populated Paderu ITDA Facing Leadership Vacuum</h3>
+          <p class="itda-report-desc">
+            According to an investigative report published in the <em>Deccan Chronicle</em>, the <strong>Paderu Integrated Tribal Development Agency (ITDA)</strong>—the largest among Andhra Pradesh's eight ITDAs—has been facing leadership challenges due to administrative transitions. Established in <strong>1974</strong> under the <strong>Fifth Schedule of the Constitution of India</strong>, the agency caters to nearly <strong>7,50,000 (7.5 Lakh) tribal citizens</strong> across the agency tracts of Alluri Sitharama Raju (ASR) district.
+          </p>
+          <p class="itda-report-desc">
+            Tribal welfare organizations and local leaders have expressed urgent concern that temporary in-charge arrangements hinder single-line administrative coordination, slowing down crucial welfare initiatives, healthcare outreach, and educational oversight. A dedicated full-time Project Officer (PO) is vital to ensure governance continuity, field accountability, and direct supervision of tribal student hostels, ashram schools, and scholarships.
+          </p>
+          <div class="itda-report-action">
+            <a href="https://share.google/NqrRj5sISUyjkEq0n" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-primary">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" x2="21" y1="14" y2="3"/></svg>
+              <span>View Source Article on Deccan Chronicle / Google Share ↗</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- Agency Statistics & Key Facts Grid -->
+        <div class="itda-facts-grid">
+          <div class="itda-fact-card">
+            <span class="fact-label">ESTABLISHED</span>
+            <strong>1974</strong>
+            <p>Under Fifth Schedule of the Indian Constitution</p>
+          </div>
+          <div class="itda-fact-card">
+            <span class="fact-label">TRIBAL POPULATION</span>
+            <strong>~7.5 Lakh</strong>
+            <p>Largest populated ITDA in Andhra Pradesh</p>
+          </div>
+          <div class="itda-fact-card">
+            <span class="fact-label">SCHEDULED MANDALS</span>
+            <strong>11 Mandals</strong>
+            <p>Paderu, Araku, Chintapalli, Hukumpeta, etc.</p>
+          </div>
+          <div class="itda-fact-card">
+            <span class="fact-label">GOVERNANCE</span>
+            <strong>Single-Line Admin</strong>
+            <p>Project Officer (PO - IAS / Senior Cadre)</p>
+          </div>
+        </div>
+
+        <!-- 11 Scheduled Mandals List -->
+        <div class="itda-mandals-box">
+          <h4>11 Agency Mandals under Paderu ITDA Jurisdiction:</h4>
+          <div class="mandals-pills">
+            <span>1. Paderu</span>
+            <span>2. Araku Valley</span>
+            <span>3. Ananthagiri</span>
+            <span>4. Dumbriguda</span>
+            <span>5. Hukumpeta</span>
+            <span>6. Pedabayalu</span>
+            <span>7. Munchingiputtu</span>
+            <span>8. G. Madugula</span>
+            <span>9. Chintapalli</span>
+            <span>10. G.K. Veedhi</span>
+            <span>11. Koyyuru</span>
+          </div>
+        </div>
+
+        <!-- Role of this Digital Attendance Portal -->
+        <div class="itda-mission-card">
+          <h4>🎯 Institutional Purpose of this Attendance Portal</h4>
+          <p>
+            Under the Paderu ITDA Tribal Welfare and Education division, this dynamic portal provides daily attendance tracking, automated 75% threshold compliance monitoring, and parent communication for tribal youth enrolled across ITDA Ashram High Schools, Post-Matric Hostels, and Youth Training Centers (YTCs). It protects student scholarship entitlements, monitors mid-day nutrition schemes, and helps prevent student dropouts in remote agency hamlets.
+          </p>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeItdaInfoModal()">Close</button>
       </div>
     </div>
   </dialog>

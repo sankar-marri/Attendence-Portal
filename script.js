@@ -12,8 +12,8 @@ const STORAGE_SESSION = "attendance_session_v2";
 
 // Admin / Faculty Credentials
 const FACULTY_CREDS = [
-  { username: "teacher", password: "teach123", name: "Prof. R. V. Sharma", role: "Faculty / Hod" },
-  { username: "admin", password: "admin123", name: "System Administrator", role: "Dean of Academics" }
+  { username: "teacher", password: "teach123", name: "Prof. R. V. Sharma", role: "APO (Education) • ITDA Paderu" },
+  { username: "admin", password: "admin123", name: "Project Officer (I/C)", role: "ITDA Paderu • ASR District" }
 ];
 
 // App State
@@ -376,7 +376,7 @@ function setupUserShell() {
     sidebarAvatar.textContent = "F";
     sidebarAvatar.style.background = "var(--primary)";
     sidebarUserName.textContent = currentUser.displayName;
-    sidebarUserSub.textContent = currentUser.designation || "Dept. of Computer Science";
+    sidebarUserSub.textContent = currentUser.designation || "ITDA Paderu • ASR District";
     topbarRoleBadge.textContent = "Faculty Admin";
     if (teacherTopbarActions) teacherTopbarActions.classList.remove("hidden");
     updatePendingLeavesBadge();
@@ -387,10 +387,21 @@ function setupUserShell() {
     sidebarAvatar.textContent = (currentUser.displayName || "S").charAt(0).toUpperCase();
     sidebarAvatar.style.background = "var(--accent-purple)";
     sidebarUserName.textContent = currentUser.displayName;
-    sidebarUserSub.textContent = `Roll No: ${currentUser.rollNumber}`;
+    sidebarUserSub.textContent = `Roll No: ${currentUser.rollNumber} • ITDA Paderu`;
     topbarRoleBadge.textContent = `Student #${currentUser.rollNumber}`;
     if (teacherTopbarActions) teacherTopbarActions.classList.add("hidden");
   }
+}
+
+// ITDA Paderu Info Modal Handlers
+function openItdaInfoModal() {
+  const modal = document.getElementById("itdaInfoModal");
+  if (modal) modal.showModal();
+}
+
+function closeItdaInfoModal() {
+  const modal = document.getElementById("itdaInfoModal");
+  if (modal) modal.close();
 }
 
 function handleLogout() {
