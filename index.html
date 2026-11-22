@@ -106,6 +106,15 @@
       </form>
 
       <p id="loginError" class="auth-error-msg"></p>
+
+      <!-- Direct Public Directory Access Button -->
+      <div style="margin-top: 18px; text-align: center; border-top: 1px dashed var(--border-light); padding-top: 16px;">
+        <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 10px;">Looking for ASR District Officers or Village Secretariats?</p>
+        <button type="button" class="btn btn-outline-success btn-block" onclick="openPublicDirectory()" style="display: flex; align-items: center; justify-content: center; gap: 8px;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          <span>Browse ASR Officers & Village Directory 2026 (Public Access)</span>
+        </button>
+      </div>
     </div>
   </section>
 
@@ -931,6 +940,10 @@
                 <button type="button" class="btn btn-outline-success" onclick="exportAsrDirectoryCSV()" title="Export all officers with designations, contact numbers, and 2026 work mandates">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
                   <span>Officers (CSV)</span>
+                </button>
+                <button type="button" class="btn btn-outline" onclick="handleLogout()" title="Return to Sign In Portal">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>
+                  <span>Portal Login</span>
                 </button>
                 <button type="button" class="btn btn-outline-success" onclick="exportSachivalayamCSV()" title="Export all Grama Sachivalayams, mapped villages, and assigned village functionaries">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
