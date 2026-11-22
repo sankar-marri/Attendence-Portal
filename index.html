@@ -238,6 +238,21 @@
         </div>
 
         <div class="topbar-right">
+          <!-- Unified Portal Mode Switcher -->
+          <div class="topbar-mode-switcher" id="topbarModeSwitcher">
+            <button type="button" class="mode-switch-btn active" id="modeFaculty" onclick="switchPortalMode('teacher')" title="Switch to Faculty / Teacher Attendance Mode">
+              <span>👨‍🏫 Faculty Portal</span>
+            </button>
+            <button type="button" class="mode-switch-btn" id="modeStudent" onclick="switchPortalMode('student')" title="Switch to Student Attendance Hub">
+              <span>🎓 Student Hub</span>
+            </button>
+          </div>
+
+          <!-- Quick Student Selector (Visible in Student Mode) -->
+          <select id="topbarStudentSelect" class="topbar-student-select" style="display:none;" onchange="switchToSpecificStudent(this.value)" title="Choose which student dossier to view">
+            <!-- Populated dynamically via JS with all 46 students -->
+          </select>
+
           <!-- Active Date Control (Teacher Register) -->
           <div class="topbar-date-badge" id="topbarDateBadge">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>

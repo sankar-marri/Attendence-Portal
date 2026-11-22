@@ -171,13 +171,26 @@ async function initApp() {
   // Pre-render directory so directory cards exist immediately
   renderAsrDirectory();
 
-  // Check existing session
-  if (currentUser) {
-    restoreSession();
+  // Launch directly into active portal with all features ready!
+  if (!currentUser) {
+    currentUser = {
+      role: "teacher",
+      username: "teacher",
+      displayName: "Prof. R. V. Sharma",
+      designation: "APO (Education) • ITDA Paderu"
+    };
+    saveToStorage();
+  }
+
+  document.getElementById("loginPage")?.classList.add("hidden");
+  document.getElementById("appContainer")?.classList.remove("hidden");
+  setupUserShell();
+  populateTopbarStudentDropdown();
+
+  if (currentUser.role === "teacher") {
+    navigateTo("teacher-dashboard");
   } else {
-    // Show login page
-    document.getElementById("loginPage").classList.remove("hidden");
-    document.getElementById("appContainer").classList.add("hidden");
+    navigateTo("student-dashboard");
   }
 
   // Set today date on register picker
@@ -402,7 +415,14 @@ function setupUserShell() {
   const topbarRoleBadge = document.getElementById("roleBadgeText");
   const teacherTopbarActions = document.getElementById("teacherTopbarActions");
 
+  const modeFac = document.getElementById("modeFaculty");
+  const modeStud = document.getElementById("modeStudent");
+  const topbarStudentSelect = document.getElementById("topbarStudentSelect");
+
   if (currentUser.role === "teacher") {
+    modeFac?.classList.add("active");
+    modeStud?.classList.remove("active");
+    if (topbarStudentSelect) topbarStudentSelect.style.display = "none";
     teacherNav.classList.remove("hidden");
     studentNav.classList.add("hidden");
     sidebarRolePill.textContent = "Faculty";
@@ -414,6 +434,12 @@ function setupUserShell() {
     if (teacherTopbarActions) teacherTopbarActions.classList.remove("hidden");
     updatePendingLeavesBadge();
   } else {
+    modeFac?.classList.remove("active");
+    modeStud?.classList.add("active");
+    if (topbarStudentSelect) {
+      topbarStudentSelect.style.display = "inline-block";
+      topbarStudentSelect.value = currentUser.rollNumber;
+    }
     teacherNav.classList.add("hidden");
     studentNav.classList.remove("hidden");
     sidebarRolePill.textContent = "Student";
@@ -7547,4 +7573,82 @@ function getFallbackStudents() {
     "password": "student123"
   }
 ];
+}
+
+
+// ========================================================
+// UNIFIED PORTAL MODE SWITCHING & QUICK STUDENT SWITCHER
+// ========================================================
+function switchPortalMode(role) {
+  const modeFac = document.getElementById("modeFaculty");
+  const modeStud = document.getElementById("modeStudent");
+  const topbarStudentSelect = document.getElementById("topbarStudentSelect");
+
+  if (role === "teacher") {
+    currentUser = {
+      role: "teacher",
+      username: "teacher",
+      displayName: "Prof. R. V. Sharma",
+      designation: "APO (Education) • ITDA Paderu"
+    };
+    modeFac?.classList.add("active");
+    modeStud?.classList.remove("active");
+    if (topbarStudentSelect) topbarStudentSelect.style.display = "none";
+    saveToStorage();
+    setupUserShell();
+    navigateTo("teacher-dashboard");
+    toast("Switched to Faculty / Teacher Administration Mode", "info");
+  } else {
+    // Default to student 1 or current student
+    const defaultStudent = students[0] || getFallbackStudents()[0];
+    currentUser = {
+      role: "student",
+      rollNumber: defaultStudent.rollNumber,
+      displayName: defaultStudent.name,
+      studentData: defaultStudent
+    };
+    modeFac?.classList.remove("active");
+    modeStud?.classList.add("active");
+    if (topbarStudentSelect) {
+      topbarStudentSelect.style.display = "inline-block";
+      topbarStudentSelect.value = defaultStudent.rollNumber;
+    }
+    saveToStorage();
+    setupUserShell();
+    navigateTo("student-dashboard");
+    toast("Switched to Student Portal Hub (" + defaultStudent.name + ")", "info");
+  }
+}
+
+function switchToSpecificStudent(rollNumber) {
+  if (!rollNumber) return;
+  const found = students.find(s => String(s.rollNumber) === String(rollNumber));
+  if (!found) return;
+
+  currentUser = {
+    role: "student",
+    rollNumber: found.rollNumber,
+    displayName: found.name,
+    studentData: found
+  };
+  saveToStorage();
+  setupUserShell();
+  navigateTo("student-dashboard");
+  toast("Switched view to Student: " + found.name + " (#" + found.rollNumber + ")", "info");
+}
+
+function populateTopbarStudentDropdown() {
+  const select = document.getElementById("topbarStudentSelect");
+  if (!select) return;
+  select.innerHTML = "";
+
+  students.forEach(s => {
+    const opt = document.createElement("option");
+    opt.value = s.rollNumber;
+    opt.textContent = "Roll #" + s.rollNumber + " - " + s.name;
+    if (currentUser && currentUser.role === "student" && String(currentUser.rollNumber) === String(s.rollNumber)) {
+      opt.selected = true;
+    }
+    select.appendChild(opt);
+  });
 }
