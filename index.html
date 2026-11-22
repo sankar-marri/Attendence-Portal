@@ -19,7 +19,7 @@
     <div class="login-card">
       <div class="login-brand">
         <div class="itda-brand-badge">
-          <img src="itda_logo.jpg" alt="Paderu ITDA Logo" class="login-itda-logo">
+          <img src="itda_emblem.png" alt="Paderu ITDA Logo" class="login-itda-logo">
         </div>
         <div>
           <h2>Paderu ITDA</h2>
@@ -117,7 +117,7 @@
       <div class="sidebar-header">
         <div class="sidebar-logo" onclick="openItdaInfoModal()" style="cursor: pointer;" title="Click for ITDA Paderu Information">
           <div class="itda-emblem-wrap">
-            <img src="itda_logo.jpg" alt="Paderu ITDA Emblem" class="itda-emblem-img">
+            <img src="itda_emblem.png" alt="Paderu ITDA Emblem" class="itda-emblem-img">
           </div>
           <div class="logo-text">
             <h3>Paderu ITDA</h3>
@@ -151,6 +151,10 @@
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
           Analytics & Shortage
         </button>
+        <button class="nav-item" data-page="asr-directory" onclick="navigateTo('asr-directory')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          ASR Officers (2026)
+        </button>
         <button type="button" class="nav-item itda-info-nav" onclick="openItdaInfoModal()">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
           ITDA Paderu Profile
@@ -179,6 +183,10 @@
         <button class="nav-item" data-page="student-profile" onclick="navigateTo('student-profile')">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 1 0-16 0"/></svg>
           My Profile & ID Slip
+        </button>
+        <button class="nav-item" data-page="asr-directory" onclick="navigateTo('asr-directory')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          ASR Officers (2026)
         </button>
         <button type="button" class="nav-item itda-info-nav" onclick="openItdaInfoModal()">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
@@ -229,8 +237,14 @@
 
           <!-- Quick ITDA Info Button -->
           <button type="button" class="btn btn-sm btn-outline itda-info-topbar-btn" onclick="openItdaInfoModal()" title="View ITDA Paderu Profile & Deccan Chronicle Report">
-            <img src="itda_logo.jpg" class="itda-tiny-icon" alt="">
+            <img src="itda_emblem.png" class="itda-tiny-icon" alt="">
             <span>ITDA Notice</span>
+          </button>
+
+          <!-- ASR District Officers Directory 2026 Button -->
+          <button type="button" class="btn btn-sm btn-outline-success" onclick="navigateTo('asr-directory')" title="Open ASR District & ITDA Officers Directory 2026">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+            <span>ASR Officers (2026)</span>
           </button>
 
           <!-- Quick Action Button in Topbar (For Teachers) -->
@@ -896,6 +910,79 @@
             <div class="student-full-profile-grid" id="studentFullProfileView">
               <!-- Dynamically populated -->
             </div>
+          </div>
+        </section>
+
+        <!-- ================= PAGE 11: ASR DISTRICT & ITDA OFFICERS DIRECTORY 2026 ================= -->
+        <section id="page-asr-directory" class="content-view hidden">
+          <!-- Directory Header Card -->
+          <div class="card mb-4 asr-directory-header-card">
+            <div class="card-head">
+              <div class="directory-title-wrap">
+                <div class="itda-dir-emblem-box">
+                  <img src="itda_emblem.png" alt="AP Govt Emblem" class="itda-dir-emblem">
+                </div>
+                <div>
+                  <h2 class="card-title" style="font-size:19px;">Alluri Sitharama Raju (ASR) District & ITDA Officers Directory (2026)</h2>
+                  <p class="card-subtitle">Official Administrative Contacts & Work Hierarchy • State • District (Paderu HQ) • ITDA • Revenue Divisions • 11 Agency Mandals • Grama Panchayats & Villages</p>
+                </div>
+              </div>
+              <button type="button" class="btn btn-outline-success" onclick="exportAsrDirectoryCSV()">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                <span>Download Directory (CSV)</span>
+              </button>
+            </div>
+
+            <!-- Hierarchy Level Filter Tabs -->
+            <div class="directory-level-tabs">
+              <button type="button" class="dir-tab active" onclick="filterDirectoryLevel('ALL', this)">All Levels (<span id="dirCountAll">0</span>)</button>
+              <button type="button" class="dir-tab" onclick="filterDirectoryLevel('State', this)">🏛️ State Govt</button>
+              <button type="button" class="dir-tab" onclick="filterDirectoryLevel('District', this)">🏢 District Admin (Paderu)</button>
+              <button type="button" class="dir-tab" onclick="filterDirectoryLevel('ITDA', this)">🎯 Paderu ITDA</button>
+              <button type="button" class="dir-tab" onclick="filterDirectoryLevel('Division', this)">🗺️ Sub-Divisions</button>
+              <button type="button" class="dir-tab" onclick="filterDirectoryLevel('Mandalam', this)">📍 11 Agency Mandals</button>
+              <button type="button" class="dir-tab" onclick="filterDirectoryLevel('Grama Panchayat / Village', this)">🏡 Grama Panchayat & Villages</button>
+            </div>
+
+            <!-- Filter & Search Toolbar -->
+            <div class="filter-toolbar mt-4">
+              <div class="filter-group flex-2">
+                <label for="dirSearchInput">Search Directory:</label>
+                <input type="search" id="dirSearchInput" class="form-input" placeholder="Search by officer name, designation, phone number, mandal, or village..." oninput="renderAsrDirectory()">
+              </div>
+
+              <div class="filter-group flex-1">
+                <label for="dirDeptSelect">Department Filter:</label>
+                <select id="dirDeptSelect" class="form-select" onchange="renderAsrDirectory()">
+                  <option value="ALL">All Departments</option>
+                  <option value="District Administration & Revenue">District Admin & Revenue</option>
+                  <option value="Tribal Welfare & Education">Tribal Welfare & Education</option>
+                  <option value="Police & Law Enforcement">Police & Law Enforcement</option>
+                  <option value="Health & Family Welfare">Health & Medical</option>
+                  <option value="Panchayat Raj & Rural Governance">Panchayat Raj & Rural Governance</option>
+                  <option value="Engineering & Infrastructure">Engineering & Infrastructure</option>
+                  <option value="Grama Sachivalayam System">Grama Sachivalayam (Village)</option>
+                </select>
+              </div>
+
+              <div class="filter-group">
+                <label>&nbsp;</label>
+                <button type="button" class="btn btn-outline" onclick="resetDirectoryFilters()">Reset Filters</button>
+              </div>
+            </div>
+
+            <!-- Hierarchy Summary Badges -->
+            <div class="dir-hierarchy-summary">
+              <span class="badge badge-subtle">Showing: <b id="dirVisibleCount">0</b> Officers</span>
+              <span class="badge badge-success">HQ: Paderu, ASR District</span>
+              <span class="badge badge-subtle">11 Agency Mandals Covered</span>
+              <span class="badge badge-subtle">245+ Gram Panchayats & Village Secretariats</span>
+            </div>
+          </div>
+
+          <!-- Directory Cards Grid -->
+          <div class="directory-cards-grid" id="asrOfficersDirectoryGrid">
+            <!-- Dynamically populated via JS -->
           </div>
         </section>
 

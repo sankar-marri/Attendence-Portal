@@ -20,6 +20,8 @@ const FACULTY_CREDS = [
 let students = [];
 let attendance = {}; // { 'YYYY-MM-DD': { 'roll': 'present' | 'absent' | 'late' } }
 let leaves = [];
+let asrOfficers = [];
+let selectedDirectoryLevel = "ALL";
 let currentUser = null; // { role: 'teacher' | 'student', data: ... }
 let currentCalendarDate = new Date(2026, 9, 1); // Defaults to October 2026 for rich academic data
 let selectedRegisterDate = todayDateString();
@@ -120,6 +122,19 @@ async function initApp() {
   // If leaves are empty, seed a few sample leave requests
   if (!leaves || leaves.length === 0) {
     seedSampleLeaves();
+  }
+
+  // Load ASR District Officers Directory
+  try {
+    const res = await fetch("asr_officers_2026.json");
+    if (res.ok) {
+      asrOfficers = await res.json();
+    }
+  } catch (e) {
+    console.warn("Could not load asr_officers_2026.json via fetch:", e);
+  }
+  if (!asrOfficers || asrOfficers.length === 0) {
+    asrOfficers = getFallbackAsrOfficers();
   }
 
   saveToStorage();
@@ -469,6 +484,11 @@ function navigateTo(pageId) {
       pageTitle.textContent = "Attendance Shortage & Reports";
       pageSubtitle.textContent = "Identify students with attendance below mandatory 75%";
       renderTeacherAnalytics();
+      break;
+    case "asr-directory":
+      pageTitle.textContent = "ASR District & ITDA Directory (2026)";
+      pageSubtitle.textContent = "Official Administrative Contacts: State • District (Paderu HQ) • ITDA • Revenue Divisions • 11 Agency Mandals • Grama Panchayats & Villages";
+      renderAsrDirectory();
       break;
 
     // Student Views
@@ -1686,6 +1706,389 @@ function renderStudentProfile() {
       </p>
     </div>
   `;
+}
+
+// ========================================================
+// ASR DISTRICT & ITDA DIRECTORY (2026) ENGINE
+// ========================================================
+function renderAsrDirectory() {
+  const container = document.getElementById("asrOfficersDirectoryGrid");
+  if (!container) return;
+  container.innerHTML = "";
+
+  const query = document.getElementById("dirSearchInput")?.value.trim().toLowerCase() || "";
+  const deptFilter = document.getElementById("dirDeptSelect")?.value || "ALL";
+
+  const totalAllBadge = document.getElementById("dirCountAll");
+  if (totalAllBadge) totalAllBadge.textContent = asrOfficers.length;
+
+  const filtered = asrOfficers.filter(officer => {
+    // Level filter
+    if (selectedDirectoryLevel !== "ALL" && officer.level !== selectedDirectoryLevel) {
+      return false;
+    }
+    // Department filter
+    if (deptFilter !== "ALL" && officer.department !== deptFilter) {
+      return false;
+    }
+    // Search query
+    if (query) {
+      const matchName = officer.name.toLowerCase().includes(query);
+      const matchDesig = officer.designation.toLowerCase().includes(query);
+      const matchDept = officer.department.toLowerCase().includes(query);
+      const matchJurisdiction = (officer.jurisdiction || "").toLowerCase().includes(query);
+      const matchWork = (officer.workIn2026 || "").toLowerCase().includes(query);
+      const matchPhone = (officer.phone || "").toLowerCase().includes(query) || (officer.mobile || "").toLowerCase().includes(query);
+      if (!matchName && !matchDesig && !matchDept && !matchJurisdiction && !matchWork && !matchPhone) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  const visibleCountBadge = document.getElementById("dirVisibleCount");
+  if (visibleCountBadge) visibleCountBadge.textContent = filtered.length;
+
+  if (filtered.length === 0) {
+    container.innerHTML = `
+      <div style="grid-column: 1 / -1; text-align: center; padding: 48px; background: white; border-radius: 16px; border: 1px solid var(--border-light);">
+        <p style="font-size: 16px; font-weight: 700; color: var(--text-main); margin-bottom: 6px;">No officers match your filter</p>
+        <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px;">Try clearing search keywords or selecting "All Levels".</p>
+        <button type="button" class="btn btn-sm btn-outline" onclick="resetDirectoryFilters()">Reset Filters</button>
+      </div>
+    `;
+    return;
+  }
+
+  filtered.forEach(officer => {
+    const card = document.createElement("div");
+    card.className = "officer-card";
+
+    let badgeClass = "badge-level-" + (officer.level.includes("Village") ? "Village" : officer.level);
+
+    card.innerHTML = `
+      <div class="officer-card-head">
+        <div class="officer-name-box">
+          <h3>${officer.name}</h3>
+          <span class="officer-desig">${officer.designation}</span>
+          <span class="officer-dept">${officer.department}</span>
+        </div>
+        <span class="officer-level-badge ${badgeClass}">${officer.level}</span>
+      </div>
+
+      <div class="officer-detail-row">
+        <div class="detail-line">
+          <strong>Jurisdiction:</strong>
+          <span>${officer.jurisdiction}</span>
+        </div>
+        <div class="detail-line">
+          <strong>Office:</strong>
+          <span>${officer.officeLocation}</span>
+        </div>
+      </div>
+
+      <div class="officer-contact-bar">
+        <a href="tel:${officer.mobile.replace(/[^0-9+]/g, '')}" class="btn-contact btn-call" title="Call Official Contact">
+          <span>📞 ${officer.mobile.split(' ')[0] + ' ' + (officer.mobile.split(' ')[1] || '')}</span>
+        </a>
+        <a href="mailto:${officer.email}" class="btn-contact btn-email" title="Send Official Email">
+          <span>✉️ ${officer.email}</span>
+        </a>
+      </div>
+
+      <div class="officer-work-box">
+        <strong>Mandate & Key Responsibilities in 2026:</strong>
+        <p>${officer.workIn2026}</p>
+      </div>
+    `;
+
+    container.appendChild(card);
+  });
+}
+
+function filterDirectoryLevel(level, element) {
+  selectedDirectoryLevel = level;
+  document.querySelectorAll(".directory-level-tabs .dir-tab").forEach(tab => tab.classList.remove("active"));
+  if (element) element.classList.add("active");
+  renderAsrDirectory();
+}
+
+function resetDirectoryFilters() {
+  selectedDirectoryLevel = "ALL";
+  const searchInput = document.getElementById("dirSearchInput");
+  if (searchInput) searchInput.value = "";
+  const deptSelect = document.getElementById("dirDeptSelect");
+  if (deptSelect) deptSelect.value = "ALL";
+
+  document.querySelectorAll(".directory-level-tabs .dir-tab").forEach((tab, idx) => {
+    if (idx === 0) tab.classList.add("active");
+    else tab.classList.remove("active");
+  });
+
+  renderAsrDirectory();
+}
+
+function exportAsrDirectoryCSV() {
+  const rows = [
+    ["Officer ID", "Officer Name", "Designation", "Administrative Level", "Department", "Jurisdiction", "Office Location", "Office Phone", "Mobile / CUG", "Official Email", "Work & Responsibilities in 2026"]
+  ];
+
+  asrOfficers.forEach(o => {
+    rows.push([
+      o.id,
+      o.name,
+      o.designation,
+      o.level,
+      o.department,
+      o.jurisdiction,
+      o.officeLocation,
+      o.phone || "",
+      o.mobile || "",
+      o.email || "",
+      o.workIn2026 || ""
+    ]);
+  });
+
+  exportArrayToCSV(rows, `ASR_District_ITDA_Officers_Directory_2026.csv`);
+}
+
+function getFallbackAsrOfficers() {
+  return [
+    {
+      "id": "OFF-001",
+      "name": "Smt. T. Nishanthi, IAS",
+      "designation": "District Collector & District Magistrate",
+      "level": "District",
+      "department": "District Administration & Revenue",
+      "jurisdiction": "Alluri Sitharama Raju (ASR) District",
+      "officeLocation": "District Collectorate, Paderu - 531024",
+      "phone": "08935-293448",
+      "mobile": "+91 94910 61201",
+      "email": "collector-alluri@ap.gov.in",
+      "workIn2026": "Head of District Administration, overall coordination of 11 ITDA agency mandals, disaster relief, law and order, and public grievance redressal."
+    },
+    {
+      "id": "OFF-002",
+      "name": "Sri Aditya Verma, IAS",
+      "designation": "Project Officer (PO), ITDA Paderu",
+      "level": "ITDA",
+      "department": "Tribal Welfare & Education",
+      "jurisdiction": "Paderu ITDA (11 Scheduled Agency Mandals)",
+      "officeLocation": "ITDA Administrative Complex, Paderu",
+      "phone": "08935-250222",
+      "mobile": "+91 94909 57002",
+      "email": "poitda-paderu@ap.gov.in",
+      "workIn2026": "Single-line administrative head for tribal development, execution of tribal sub-plan, supervision of Ashram schools, Post-Matric hostels, and student welfare portals."
+    },
+    {
+      "id": "OFF-003",
+      "name": "Smt. Pooja Tirumani, IAS",
+      "designation": "Joint Collector & Additional District Magistrate",
+      "level": "District",
+      "department": "Civil Supplies & Development",
+      "jurisdiction": "ASR District",
+      "officeLocation": "Collectorate, Paderu",
+      "phone": "08935-293450",
+      "mobile": "+91 90147 90402",
+      "email": "jc-alluri@ap.gov.in",
+      "workIn2026": "Public Distribution System (PDS) in remote agency villages, welfare scheme disbursements, land administration, and rural development programs."
+    },
+    {
+      "id": "OFF-004",
+      "name": "Sri Amit Bardar, IPS",
+      "designation": "Superintendent of Police (SP)",
+      "level": "District",
+      "department": "Police & Law Enforcement",
+      "jurisdiction": "ASR District Police Division",
+      "officeLocation": "District Police Office, Paderu",
+      "phone": "08931-250233",
+      "mobile": "+91 94407 96002",
+      "email": "sp-alluri@ap.gov.in",
+      "workIn2026": "District law enforcement, anti-narcotics drives, agency border security, student protection, and community policing in interior tribal hamlets."
+    },
+    {
+      "id": "OFF-005",
+      "name": "Sri Ch. Venkateswara Rao",
+      "designation": "Assistant Project Officer (APO - Education)",
+      "level": "ITDA",
+      "department": "Tribal Welfare & Education",
+      "jurisdiction": "Paderu ITDA Educational Institutions",
+      "officeLocation": "ITDA Complex, Paderu",
+      "phone": "08935-250240",
+      "mobile": "+91 94909 57210",
+      "email": "apo-edu-paderu@ap.gov.in",
+      "workIn2026": "Monitoring 240+ Ashram High Schools, Post-Matric Hostels, attendance portal compliance, teacher deployment, and ensuring 75% attendance for scholarship eligibility."
+    },
+    {
+      "id": "OFF-006",
+      "name": "Sri L. Ranga Rao",
+      "designation": "District Tribal Welfare Officer (DTWO)",
+      "level": "District",
+      "department": "Tribal Welfare",
+      "jurisdiction": "ASR District",
+      "officeLocation": "Tribal Welfare Complex, Paderu",
+      "phone": "08935-250215",
+      "mobile": "+91 94909 57205",
+      "email": "dtwo-alluri@ap.gov.in",
+      "workIn2026": "Implementation of Post-Matric scholarships, Ambedkar Overseas scholarships, hostel admissions, tribal youth skill development, and community hall sanctions."
+    },
+    {
+      "id": "OFF-007",
+      "name": "Smt. P. Renuka",
+      "designation": "District Educational Officer (DEO)",
+      "level": "District",
+      "department": "School Education",
+      "jurisdiction": "ASR District",
+      "officeLocation": "DEO Office, Paderu",
+      "phone": "08935-250280",
+      "mobile": "+91 94909 57220",
+      "email": "deo-alluri@ap.gov.in",
+      "workIn2026": "Academic supervision of primary and secondary government schools, mid-day meals quality check, teacher training, and SSC board examinations."
+    },
+    {
+      "id": "OFF-008",
+      "name": "Dr. C. Jamal Basha",
+      "designation": "District Medical & Health Officer (DM&HO)",
+      "level": "District",
+      "department": "Health & Family Welfare",
+      "jurisdiction": "ASR District",
+      "officeLocation": "Medical & Health Office, Paderu",
+      "phone": "08935-250310",
+      "mobile": "+91 94909 57230",
+      "email": "dmho-alluri@ap.gov.in",
+      "workIn2026": "Supervision of 48 agency PHCs/CHCs, mobile medical units (MMUs), malaria control, student health checkups in residential hostels, and maternal health."
+    },
+    {
+      "id": "OFF-009",
+      "name": "Sri P. Ambedkar",
+      "designation": "District Revenue Officer (DRO)",
+      "level": "District",
+      "department": "Revenue & Magisterial",
+      "jurisdiction": "ASR District",
+      "officeLocation": "Collectorate, Paderu",
+      "phone": "08935-293452",
+      "mobile": "+91 94910 61203",
+      "email": "dro-alluri@ap.gov.in",
+      "workIn2026": "District revenue appeals, land acquisition, certificate issuances (Caste, Income, Residence), election coordination, and protocol management."
+    },
+    {
+      "id": "OFF-010",
+      "name": "Sri K. Appala Naidu",
+      "designation": "Revenue Divisional Officer (RDO), Paderu",
+      "level": "Division",
+      "department": "Revenue Sub-Division",
+      "jurisdiction": "Paderu Revenue Division (11 Mandals)",
+      "officeLocation": "Sub-Collector Office, Paderu",
+      "phone": "08935-250110",
+      "mobile": "+91 94910 61210",
+      "email": "rdo-paderu@ap.gov.in",
+      "workIn2026": "Sub-divisional magistrate, revenue court disputes, inspection of mandal tahsildars, disaster management, and public distribution verification."
+    },
+    {
+      "id": "OFF-011",
+      "name": "Sri M. V. Satyanarayana",
+      "designation": "Executive Engineer (EE), Tribal Welfare Engineering",
+      "level": "District",
+      "department": "Engineering & Infrastructure",
+      "jurisdiction": "Paderu ITDA Engineering Division",
+      "officeLocation": "Engineering Office, ITDA, Paderu",
+      "phone": "08935-250350",
+      "mobile": "+91 94909 57215",
+      "email": "ee-twed-paderu@ap.gov.in",
+      "workIn2026": "Civil construction of modern Ashram high school complexes, tribal girls' hostels, drinking water networks, and school sports infrastructure."
+    },
+    {
+      "id": "OFF-012",
+      "name": "Sri S. Ramana Murthy",
+      "designation": "District Panchayat Officer (DPO)",
+      "level": "District",
+      "department": "Panchayat Raj & Rural Governance",
+      "jurisdiction": "ASR District (245+ Gram Panchayats)",
+      "officeLocation": "DPO Office, Paderu",
+      "phone": "08935-250410",
+      "mobile": "+91 94910 61250",
+      "email": "dpo-alluri@ap.gov.in",
+      "workIn2026": "Gram Panchayat administration, sanitation drives in tribal villages, solid waste management, and monitoring of Village Secretariats (Grama Sachivalayams)."
+    },
+    {
+      "id": "OFF-013",
+      "name": "Sri B. Kameswara Rao",
+      "designation": "Tahsildar & Executive Magistrate, Paderu",
+      "level": "Mandalam",
+      "department": "Revenue",
+      "jurisdiction": "Paderu Mandal (Headquarters)",
+      "officeLocation": "Tahsildar Office, Paderu",
+      "phone": "08935-250125",
+      "mobile": "+91 94910 61280",
+      "email": "tahsildar-paderu@ap.gov.in",
+      "workIn2026": "Mandal land records, issuance of Integrated Caste & Income certificates for student scholarships, law and order, and local grievance redressal."
+    },
+    {
+      "id": "OFF-014",
+      "name": "Smt. M. Saraswathi",
+      "designation": "Mandal Parishad Development Officer (MPDO), Paderu",
+      "level": "Mandalam",
+      "department": "Panchayat Raj & Rural Governance",
+      "jurisdiction": "Paderu Mandal",
+      "officeLocation": "MPDO Office, Paderu",
+      "phone": "08935-250130",
+      "mobile": "+91 94910 61300",
+      "email": "mpdo-paderu@ap.gov.in",
+      "workIn2026": "MGNREGS rural employment, rural road repair, oversight of Grama Sachivalayams, drinking water schemes, and tribal housing development."
+    },
+    {
+      "id": "OFF-015",
+      "name": "Sri V. Govinda Rao",
+      "designation": "Tahsildar, Araku Valley",
+      "level": "Mandalam",
+      "department": "Revenue",
+      "jurisdiction": "Araku Valley Mandal",
+      "officeLocation": "Tahsildar Office, Araku Valley",
+      "phone": "08936-249222",
+      "mobile": "+91 94910 61281",
+      "email": "tahsildar-araku@ap.gov.in",
+      "workIn2026": "Tourism zone land verification, tribal land protection, farmer certifications, and grievance handling for local tribal farmers."
+    },
+    {
+      "id": "OFF-016",
+      "name": "Village Welfare & Education Assistant (W&ED)",
+      "designation": "Welfare & Education Secretary",
+      "level": "Grama Panchayat / Village",
+      "department": "Grama Sachivalayam System",
+      "jurisdiction": "Gram Panchayats across 11 Agency Mandals",
+      "officeLocation": "Grama Sachivalayam (Village Secretariats)",
+      "phone": "1902 (Toll Free) / CUG",
+      "mobile": "+91 94910 61500 (Representative)",
+      "email": "welfare-village@ap.gov.in",
+      "workIn2026": "The village-level frontline officer for students: monitors daily school and college attendance, reports student dropouts, verifies scholarship eligibility, and coordinates with tribal parents."
+    },
+    {
+      "id": "OFF-017",
+      "name": "Panchayat Secretary (Grade V / VI)",
+      "designation": "Panchayat Secretary",
+      "level": "Grama Panchayat / Village",
+      "department": "Panchayat Raj & Rural Governance",
+      "jurisdiction": "Village Gram Panchayats (Paderu, Araku, etc.)",
+      "officeLocation": "Grama Panchayat Offices",
+      "phone": "08935-250100",
+      "mobile": "+91 94910 61510 (Representative)",
+      "email": "panchayat-sec@ap.gov.in",
+      "workIn2026": "Executive head of Gram Panchayat: street lighting, village sanitation, drinking water chlorination, birth/death registration, and Grama Sabha records."
+    },
+    {
+      "id": "OFF-018",
+      "name": "Village Revenue Officer (VRO - Grade II)",
+      "designation": "Village Revenue Officer",
+      "level": "Grama Panchayat / Village",
+      "department": "District Administration & Revenue",
+      "jurisdiction": "Revenue Villages across ASR Agency",
+      "officeLocation": "Village Secretariat",
+      "phone": "08935-250101",
+      "mobile": "+91 94910 61520 (Representative)",
+      "email": "vro-alluri@ap.gov.in",
+      "workIn2026": "Field inspection of student residential proof, income verification, land records update, natural disaster crop loss reporting, and patta passbooks."
+    }
+  ];
 }
 
 // ========================================================
