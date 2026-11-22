@@ -21,7 +21,10 @@ let students = [];
 let attendance = {}; // { 'YYYY-MM-DD': { 'roll': 'present' | 'absent' | 'late' } }
 let leaves = [];
 let asrOfficers = [];
+let asrSachivalayams = [];
+let currentDirectoryView = "officers";
 let selectedDirectoryLevel = "ALL";
+let selectedDirectoryMandal = "ALL";
 let currentUser = null; // { role: 'teacher' | 'student', data: ... }
 let currentCalendarDate = new Date(2026, 9, 1); // Defaults to October 2026 for rich academic data
 let selectedRegisterDate = todayDateString();
@@ -135,6 +138,19 @@ async function initApp() {
   }
   if (!asrOfficers || asrOfficers.length === 0) {
     asrOfficers = getFallbackAsrOfficers();
+  }
+
+  // Load ASR Grama Sachivalayams & Mapped Villages
+  try {
+    const resSachi = await fetch("asr_sachivalayam_villages.json");
+    if (resSachi.ok) {
+      asrSachivalayams = await resSachi.json();
+    }
+  } catch (e) {
+    console.warn("Could not load asr_sachivalayam_villages.json via fetch:", e);
+  }
+  if (!asrSachivalayams || asrSachivalayams.length === 0) {
+    asrSachivalayams = getFallbackAsrSachivalayams();
   }
 
   saveToStorage();
@@ -1711,99 +1727,328 @@ function renderStudentProfile() {
 // ========================================================
 // ASR DISTRICT & ITDA DIRECTORY (2026) ENGINE
 // ========================================================
+
+function switchDirectoryView(viewMode) {
+  currentDirectoryView = viewMode;
+  const btnOfficers = document.getElementById("btnViewOfficers");
+  const btnSachi = document.getElementById("btnViewSachivalayam");
+  const officersGrid = document.getElementById("asrOfficersDirectoryGrid");
+  const sachiGrid = document.getElementById("asrSachivalayamDirectoryGrid");
+  const levelTabsWrap = document.getElementById("dirLevelTabsWrap");
+
+  if (viewMode === "officers") {
+    btnOfficers?.classList.add("active");
+    btnSachi?.classList.remove("active");
+    officersGrid?.classList.remove("hidden");
+    sachiGrid?.classList.add("hidden");
+    if (levelTabsWrap) levelTabsWrap.style.display = "flex";
+  } else {
+    btnOfficers?.classList.remove("active");
+    btnSachi?.classList.add("active");
+    officersGrid?.classList.add("hidden");
+    sachiGrid?.classList.remove("hidden");
+    if (levelTabsWrap) levelTabsWrap.style.display = "none";
+  }
+  renderAsrDirectory();
+}
+
 function renderAsrDirectory() {
-  const container = document.getElementById("asrOfficersDirectoryGrid");
-  if (!container) return;
-  container.innerHTML = "";
+  const officersContainer = document.getElementById("asrOfficersDirectoryGrid");
+  const sachiContainer = document.getElementById("asrSachivalayamDirectoryGrid");
 
   const query = document.getElementById("dirSearchInput")?.value.trim().toLowerCase() || "";
+  const mandalFilter = document.getElementById("dirMandalSelect")?.value || "ALL";
   const deptFilter = document.getElementById("dirDeptSelect")?.value || "ALL";
+
+  // Update total counts
+  const totalOfficersBadge = document.getElementById("dirTotalOfficersCount");
+  if (totalOfficersBadge) totalOfficersBadge.textContent = asrOfficers.length;
+
+  const totalSachiBadge = document.getElementById("dirTotalSachiCount");
+  if (totalSachiBadge) totalSachiBadge.textContent = asrSachivalayams.length;
+
+  const totalVillagesCount = asrSachivalayams.reduce((acc, s) => acc + (s.mappedVillages ? s.mappedVillages.length : 0), 0);
+  const totalVillagesBadge = document.getElementById("dirTotalVillagesCount");
+  if (totalVillagesBadge) totalVillagesBadge.textContent = totalVillagesCount;
 
   const totalAllBadge = document.getElementById("dirCountAll");
   if (totalAllBadge) totalAllBadge.textContent = asrOfficers.length;
 
-  const filtered = asrOfficers.filter(officer => {
+  // 1. FILTER OFFICERS
+  const filteredOfficers = asrOfficers.filter(officer => {
     // Level filter
     if (selectedDirectoryLevel !== "ALL" && officer.level !== selectedDirectoryLevel) {
       return false;
     }
-    // Department filter
-    if (deptFilter !== "ALL" && officer.department !== deptFilter) {
+    // Mandal filter
+    if (mandalFilter !== "ALL" && officer.mandal !== mandalFilter) {
       return false;
+    }
+    // Department filter
+    if (deptFilter !== "ALL") {
+      const offDept = (officer.department || "").toLowerCase();
+      const df = deptFilter.toLowerCase();
+      if (df.includes("tribal") || df.includes("education")) {
+        if (!offDept.includes("tribal") && !offDept.includes("education") && !offDept.includes("welfare")) return false;
+      } else if (df.includes("revenue") || df.includes("district admin")) {
+        if (!offDept.includes("revenue") && !offDept.includes("district admin") && !offDept.includes("civil supplies")) return false;
+      } else if (df.includes("police")) {
+        if (!offDept.includes("police") && !offDept.includes("law")) return false;
+      } else if (df.includes("health") || df.includes("medical")) {
+        if (!offDept.includes("health") && !offDept.includes("medical")) return false;
+      } else if (df.includes("panchayat")) {
+        if (!offDept.includes("panchayat") && !offDept.includes("rural")) return false;
+      } else if (df.includes("engineering")) {
+        if (!offDept.includes("engineering") && !offDept.includes("infrastructure")) return false;
+      } else if (df.includes("sachivalayam")) {
+        if (!offDept.includes("sachivalayam") && !officer.level.includes("Village")) return false;
+      } else if (officer.department !== deptFilter) {
+        return false;
+      }
     }
     // Search query
     if (query) {
       const matchName = officer.name.toLowerCase().includes(query);
       const matchDesig = officer.designation.toLowerCase().includes(query);
-      const matchDept = officer.department.toLowerCase().includes(query);
+      const matchDept = (officer.department || "").toLowerCase().includes(query);
+      const matchMandal = (officer.mandal || "").toLowerCase().includes(query);
       const matchJurisdiction = (officer.jurisdiction || "").toLowerCase().includes(query);
       const matchWork = (officer.workIn2026 || "").toLowerCase().includes(query);
       const matchPhone = (officer.phone || "").toLowerCase().includes(query) || (officer.mobile || "").toLowerCase().includes(query);
-      if (!matchName && !matchDesig && !matchDept && !matchJurisdiction && !matchWork && !matchPhone) {
+      
+      // Also check if query matches any mapped village in this officer's mandal
+      let matchVillage = false;
+      for (const s of asrSachivalayams) {
+        if (s.mandal === officer.mandal && s.mappedVillages.some(v => v.toLowerCase().includes(query))) {
+          matchVillage = true;
+          break;
+        }
+      }
+
+      if (!matchName && !matchDesig && !matchDept && !matchMandal && !matchJurisdiction && !matchWork && !matchPhone && !matchVillage) {
         return false;
       }
     }
     return true;
   });
 
-  const visibleCountBadge = document.getElementById("dirVisibleCount");
-  if (visibleCountBadge) visibleCountBadge.textContent = filtered.length;
+  // 2. FILTER SACHIVALAYAMS
+  const filteredSachi = asrSachivalayams.filter(s => {
+    // Mandal filter
+    if (mandalFilter !== "ALL" && s.mandal !== mandalFilter) {
+      return false;
+    }
+    // Search query
+    if (query) {
+      const matchName = s.name.toLowerCase().includes(query);
+      const matchCode = s.code.toLowerCase().includes(query);
+      const matchMandal = s.mandal.toLowerCase().includes(query);
+      const matchHQ = s.headquarter.toLowerCase().includes(query);
+      const matchVillage = s.mappedVillages.some(v => v.toLowerCase().includes(query));
+      const matchWed = (s.wed?.name || "").toLowerCase().includes(query) || (s.wed?.phone || "").includes(query);
+      const matchPs = (s.ps?.name || "").toLowerCase().includes(query) || (s.ps?.phone || "").includes(query);
+      const matchVro = (s.vro?.name || "").toLowerCase().includes(query) || (s.vro?.phone || "").includes(query);
+      const matchAnm = (s.anm?.name || "").toLowerCase().includes(query) || (s.anm?.phone || "").includes(query);
+      const matchMahila = (s.mahilaPolice?.name || "").toLowerCase().includes(query) || (s.mahilaPolice?.phone || "").includes(query);
 
-  if (filtered.length === 0) {
-    container.innerHTML = `
-      <div style="grid-column: 1 / -1; text-align: center; padding: 48px; background: white; border-radius: 16px; border: 1px solid var(--border-light);">
-        <p style="font-size: 16px; font-weight: 700; color: var(--text-main); margin-bottom: 6px;">No officers match your filter</p>
-        <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px;">Try clearing search keywords or selecting "All Levels".</p>
-        <button type="button" class="btn btn-sm btn-outline" onclick="resetDirectoryFilters()">Reset Filters</button>
-      </div>
-    `;
-    return;
+      if (!matchName && !matchCode && !matchMandal && !matchHQ && !matchVillage && !matchWed && !matchPs && !matchVro && !matchAnm && !matchMahila) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  // Update visible counts
+  const visibleOfficersBadge = document.getElementById("dirVisibleCount");
+  if (visibleOfficersBadge) visibleOfficersBadge.textContent = filteredOfficers.length;
+
+  const visibleSachiBadge = document.getElementById("dirVisibleSachiCount");
+  if (visibleSachiBadge) visibleSachiBadge.textContent = filteredSachi.length;
+
+  const visibleVillagesCount = filteredSachi.reduce((acc, s) => acc + (s.mappedVillages ? s.mappedVillages.length : 0), 0);
+  const visibleVillagesBadge = document.getElementById("dirVisibleVillagesCount");
+  if (visibleVillagesBadge) visibleVillagesBadge.textContent = visibleVillagesCount;
+
+  // 3. RENDER OFFICERS VIEW
+  if (officersContainer) {
+    officersContainer.innerHTML = "";
+    if (filteredOfficers.length === 0) {
+      officersContainer.innerHTML = `
+        <div style="grid-column: 1 / -1; text-align: center; padding: 48px; background: white; border-radius: 16px; border: 1px solid var(--border-light);">
+          <p style="font-size: 16px; font-weight: 700; color: var(--text-main); margin-bottom: 6px;">No officers match your filter</p>
+          <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px;">Try clearing search keywords or selecting "All 11 Agency Mandals".</p>
+          <button type="button" class="btn btn-sm btn-outline" onclick="resetDirectoryFilters()">Reset Filters</button>
+        </div>
+      `;
+    } else {
+      filteredOfficers.forEach(officer => {
+        const card = document.createElement("div");
+        card.className = "officer-card";
+
+        let badgeClass = "badge-level-" + (officer.level.includes("Village") ? "Village" : officer.level);
+
+        card.innerHTML = `
+          <div class="officer-card-head">
+            <div class="officer-name-box">
+              <h3>${officer.name}</h3>
+              <span class="officer-desig">${officer.designation}</span>
+              <span class="officer-dept">${officer.department}</span>
+            </div>
+            <span class="officer-level-badge ${badgeClass}">${officer.level}</span>
+          </div>
+
+          <div class="officer-detail-row">
+            <div class="detail-line">
+              <strong>Mandal:</strong>
+              <span style="font-weight:700; color:var(--text-main);">${officer.mandal || "District HQ"}</span>
+            </div>
+            <div class="detail-line">
+              <strong>Jurisdiction:</strong>
+              <span>${officer.jurisdiction}</span>
+            </div>
+            <div class="detail-line">
+              <strong>Office:</strong>
+              <span>${officer.officeLocation}</span>
+            </div>
+          </div>
+
+          <div class="officer-contact-bar">
+            <a href="tel:${(officer.mobile || officer.phone || '').replace(/[^0-9+]/g, '')}" class="btn-contact btn-call" title="Call Official Contact">
+              <span>📞 ${officer.mobile || officer.phone}</span>
+            </a>
+            <a href="mailto:${officer.email || ''}" class="btn-contact btn-email" title="Send Official Email">
+              <span>✉️ ${officer.email || 'N/A'}</span>
+            </a>
+          </div>
+
+          <div class="officer-work-box">
+            <strong>Mandate & Key Responsibilities in 2026:</strong>
+            <p>${officer.workIn2026}</p>
+          </div>
+        `;
+
+        officersContainer.appendChild(card);
+      });
+    }
   }
 
-  filtered.forEach(officer => {
-    const card = document.createElement("div");
-    card.className = "officer-card";
-
-    let badgeClass = "badge-level-" + (officer.level.includes("Village") ? "Village" : officer.level);
-
-    card.innerHTML = `
-      <div class="officer-card-head">
-        <div class="officer-name-box">
-          <h3>${officer.name}</h3>
-          <span class="officer-desig">${officer.designation}</span>
-          <span class="officer-dept">${officer.department}</span>
+  // 4. RENDER GRAMA SACHIVALAYAMS VIEW
+  if (sachiContainer) {
+    sachiContainer.innerHTML = "";
+    if (filteredSachi.length === 0) {
+      sachiContainer.innerHTML = `
+        <div style="grid-column: 1 / -1; text-align: center; padding: 48px; background: white; border-radius: 16px; border: 1px solid var(--border-light);">
+          <p style="font-size: 16px; font-weight: 700; color: var(--text-main); margin-bottom: 6px;">No Grama Sachivalayams match your search</p>
+          <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px;">Try clearing search keywords or selecting "All 11 Agency Mandals".</p>
+          <button type="button" class="btn btn-sm btn-outline" onclick="resetDirectoryFilters()">Reset Filters</button>
         </div>
-        <span class="officer-level-badge ${badgeClass}">${officer.level}</span>
-      </div>
+      `;
+    } else {
+      filteredSachi.forEach(s => {
+        const card = document.createElement("div");
+        card.className = "sachivalayam-card";
 
-      <div class="officer-detail-row">
-        <div class="detail-line">
-          <strong>Jurisdiction:</strong>
-          <span>${officer.jurisdiction}</span>
-        </div>
-        <div class="detail-line">
-          <strong>Office:</strong>
-          <span>${officer.officeLocation}</span>
-        </div>
-      </div>
+        // Render mapped villages tags
+        const villageTagsHtml = s.mappedVillages.map(v => {
+          const isHQ = v.toLowerCase() === s.headquarter.toLowerCase();
+          const isMatch = query && v.toLowerCase().includes(query);
+          return `<span class="village-tag ${isHQ ? 'village-tag-hq' : ''} ${isMatch ? 'highlight' : ''}" title="${isHQ ? 'Headquarter Village' : 'Mapped Tribal Habitation'}">🏡 ${v}${isHQ ? ' (HQ)' : ''}</span>`;
+        }).join('');
 
-      <div class="officer-contact-bar">
-        <a href="tel:${officer.mobile.replace(/[^0-9+]/g, '')}" class="btn-contact btn-call" title="Call Official Contact">
-          <span>📞 ${officer.mobile.split(' ')[0] + ' ' + (officer.mobile.split(' ')[1] || '')}</span>
-        </a>
-        <a href="mailto:${officer.email}" class="btn-contact btn-email" title="Send Official Email">
-          <span>✉️ ${officer.email}</span>
-        </a>
-      </div>
+        card.innerHTML = `
+          <div class="sachi-card-head">
+            <div class="sachi-title-box">
+              <h3>🏛️ ${s.name}</h3>
+              <div class="sachi-meta-row">
+                <span class="sachi-code-badge">${s.code}</span>
+                <span class="sachi-mandal-badge">📍 ${s.mandal} Mandal</span>
+                <span class="sachi-hq-badge">HQ: ${s.headquarter}</span>
+                <span class="sachi-pop-badge">👥 Pop: ${s.population} (${s.households} Families)</span>
+              </div>
+            </div>
+          </div>
 
-      <div class="officer-work-box">
-        <strong>Mandate & Key Responsibilities in 2026:</strong>
-        <p>${officer.workIn2026}</p>
-      </div>
-    `;
+          <!-- Mapped Villages & Tribal Habitations -->
+          <div class="mapped-villages-box">
+            <div class="mapped-villages-title">
+              <span>🗺️ Mapped Villages & Tribal Habitations (${s.mappedVillages.length} Villages):</span>
+            </div>
+            <div class="village-tags-wrap">
+              ${villageTagsHtml}
+            </div>
+          </div>
 
-    container.appendChild(card);
-  });
+          <!-- Assigned Village Functionaries -->
+          <div class="sachi-officers-section">
+            <div class="sachi-officers-title">Assigned Village Functionaries (2026 Contacts):</div>
+            <div class="sachi-officer-row">
+              <!-- Welfare & Education Assistant (W&ED) -->
+              <div class="sachi-officer-pill">
+                <div class="sachi-officer-info">
+                  <span class="sachi-officer-role">🎓 Welfare & Education Assistant (W&ED)</span>
+                  <span class="sachi-officer-name">${s.wed?.name || "Vacant"}</span>
+                  <span class="sachi-officer-desc">${s.wed?.role || ""}</span>
+                </div>
+                <a href="tel:${(s.wed?.phone || '').replace(/[^0-9+]/g, '')}" class="sachi-officer-call" title="Call Welfare & Education Assistant">
+                  <span>📞 ${s.wed?.phone || 'N/A'}</span>
+                </a>
+              </div>
+
+              <!-- Panchayat Secretary -->
+              <div class="sachi-officer-pill">
+                <div class="sachi-officer-info">
+                  <span class="sachi-officer-role" style="color:#2563eb;">🏛️ Panchayat Secretary</span>
+                  <span class="sachi-officer-name">${s.ps?.name || "Vacant"}</span>
+                  <span class="sachi-officer-desc">${s.ps?.role || ""}</span>
+                </div>
+                <a href="tel:${(s.ps?.phone || '').replace(/[^0-9+]/g, '')}" class="sachi-officer-call" title="Call Panchayat Secretary">
+                  <span>📞 ${s.ps?.phone || 'N/A'}</span>
+                </a>
+              </div>
+
+              <!-- Village Revenue Officer -->
+              <div class="sachi-officer-pill">
+                <div class="sachi-officer-info">
+                  <span class="sachi-officer-role" style="color:#b45309;">📜 Village Revenue Officer (VRO)</span>
+                  <span class="sachi-officer-name">${s.vro?.name || "Vacant"}</span>
+                  <span class="sachi-officer-desc">${s.vro?.role || ""}</span>
+                </div>
+                <a href="tel:${(s.vro?.phone || '').replace(/[^0-9+]/g, '')}" class="sachi-officer-call" title="Call VRO">
+                  <span>📞 ${s.vro?.phone || 'N/A'}</span>
+                </a>
+              </div>
+
+              <!-- Health Clinic ANM -->
+              <div class="sachi-officer-pill">
+                <div class="sachi-officer-info">
+                  <span class="sachi-officer-role" style="color:#dc2626;">💉 Village Clinic ANM & Health Worker</span>
+                  <span class="sachi-officer-name">${s.anm?.name || "Vacant"}</span>
+                  <span class="sachi-officer-desc">${s.anm?.role || ""}</span>
+                </div>
+                <a href="tel:${(s.anm?.phone || '').replace(/[^0-9+]/g, '')}" class="sachi-officer-call" title="Call ANM">
+                  <span>📞 ${s.anm?.phone || 'N/A'}</span>
+                </a>
+              </div>
+
+              <!-- Mahila Police -->
+              <div class="sachi-officer-pill">
+                <div class="sachi-officer-info">
+                  <span class="sachi-officer-role" style="color:#7c3aed;">🛡️ Mahila Police / Women Protection</span>
+                  <span class="sachi-officer-name">${s.mahilaPolice?.name || "Vacant"}</span>
+                  <span class="sachi-officer-desc">${s.mahilaPolice?.role || ""}</span>
+                </div>
+                <a href="tel:${(s.mahilaPolice?.phone || '').replace(/[^0-9+]/g, '')}" class="sachi-officer-call" title="Call Mahila Police">
+                  <span>📞 ${s.mahilaPolice?.phone || 'N/A'}</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        `;
+
+        sachiContainer.appendChild(card);
+      });
+    }
+  }
 }
 
 function filterDirectoryLevel(level, element) {
@@ -1815,8 +2060,14 @@ function filterDirectoryLevel(level, element) {
 
 function resetDirectoryFilters() {
   selectedDirectoryLevel = "ALL";
+  selectedDirectoryMandal = "ALL";
+  
   const searchInput = document.getElementById("dirSearchInput");
   if (searchInput) searchInput.value = "";
+  
+  const mandalSelect = document.getElementById("dirMandalSelect");
+  if (mandalSelect) mandalSelect.value = "ALL";
+
   const deptSelect = document.getElementById("dirDeptSelect");
   if (deptSelect) deptSelect.value = "ALL";
 
@@ -1830,7 +2081,7 @@ function resetDirectoryFilters() {
 
 function exportAsrDirectoryCSV() {
   const rows = [
-    ["Officer ID", "Officer Name", "Designation", "Administrative Level", "Department", "Jurisdiction", "Office Location", "Office Phone", "Mobile / CUG", "Official Email", "Work & Responsibilities in 2026"]
+    ["Officer ID", "Officer Name", "Designation", "Administrative Level", "Mandal", "Department", "Jurisdiction", "Office Location", "Office Phone", "Mobile / CUG", "Official Email", "Work & Responsibilities in 2026"]
   ];
 
   asrOfficers.forEach(o => {
@@ -1839,6 +2090,7 @@ function exportAsrDirectoryCSV() {
       o.name,
       o.designation,
       o.level,
+      o.mandal || "",
       o.department,
       o.jurisdiction,
       o.officeLocation,
@@ -1849,251 +2101,4599 @@ function exportAsrDirectoryCSV() {
     ]);
   });
 
-  exportArrayToCSV(rows, `ASR_District_ITDA_Officers_Directory_2026.csv`);
+  exportArrayToCSV(rows, "ASR_District_ITDA_Officers_Directory_2026.csv");
+}
+
+function exportSachivalayamCSV() {
+  const rows = [
+    ["Sachivalayam Code", "Sachivalayam Name", "Mandal", "Headquarter Village", "Total Mapped Villages", "Mapped Villages List", "Approx Population", "Households", "Welfare & Education Assistant", "W&ED Phone", "W&ED Email", "Panchayat Secretary", "PS Phone", "VRO Name", "VRO Phone", "Health ANM", "ANM Phone", "Mahila Police", "Mahila Police Phone"]
+  ];
+
+  asrSachivalayams.forEach(s => {
+    rows.push([
+      s.code,
+      s.name,
+      s.mandal,
+      s.headquarter,
+      s.mappedVillages.length,
+      s.mappedVillages.join("; "),
+      s.population,
+      s.households,
+      s.wed?.name || "",
+      s.wed?.phone || "",
+      s.wed?.email || "",
+      s.ps?.name || "",
+      s.ps?.phone || "",
+      s.vro?.name || "",
+      s.vro?.phone || "",
+      s.anm?.name || "",
+      s.anm?.phone || "",
+      s.mahilaPolice?.name || "",
+      s.mahilaPolice?.phone || ""
+    ]);
+  });
+
+  exportArrayToCSV(rows, "ASR_Grama_Sachivalayams_and_Villages_2026.csv");
 }
 
 function getFallbackAsrOfficers() {
   return [
-    {
-      "id": "OFF-001",
-      "name": "Smt. T. Nishanthi, IAS",
-      "designation": "District Collector & District Magistrate",
-      "level": "District",
-      "department": "District Administration & Revenue",
-      "jurisdiction": "Alluri Sitharama Raju (ASR) District",
-      "officeLocation": "District Collectorate, Paderu - 531024",
-      "phone": "08935-293448",
-      "mobile": "+91 94910 61201",
-      "email": "collector-alluri@ap.gov.in",
-      "workIn2026": "Head of District Administration, overall coordination of 11 ITDA agency mandals, disaster relief, law and order, and public grievance redressal."
-    },
-    {
-      "id": "OFF-002",
-      "name": "Sri Aditya Verma, IAS",
-      "designation": "Project Officer (PO), ITDA Paderu",
-      "level": "ITDA",
-      "department": "Tribal Welfare & Education",
-      "jurisdiction": "Paderu ITDA (11 Scheduled Agency Mandals)",
-      "officeLocation": "ITDA Administrative Complex, Paderu",
-      "phone": "08935-250222",
-      "mobile": "+91 94909 57002",
-      "email": "poitda-paderu@ap.gov.in",
-      "workIn2026": "Single-line administrative head for tribal development, execution of tribal sub-plan, supervision of Ashram schools, Post-Matric hostels, and student welfare portals."
-    },
-    {
-      "id": "OFF-003",
-      "name": "Smt. Pooja Tirumani, IAS",
-      "designation": "Joint Collector & Additional District Magistrate",
-      "level": "District",
-      "department": "Civil Supplies & Development",
-      "jurisdiction": "ASR District",
-      "officeLocation": "Collectorate, Paderu",
-      "phone": "08935-293450",
-      "mobile": "+91 90147 90402",
-      "email": "jc-alluri@ap.gov.in",
-      "workIn2026": "Public Distribution System (PDS) in remote agency villages, welfare scheme disbursements, land administration, and rural development programs."
-    },
-    {
-      "id": "OFF-004",
-      "name": "Sri Amit Bardar, IPS",
-      "designation": "Superintendent of Police (SP)",
-      "level": "District",
-      "department": "Police & Law Enforcement",
-      "jurisdiction": "ASR District Police Division",
-      "officeLocation": "District Police Office, Paderu",
-      "phone": "08931-250233",
-      "mobile": "+91 94407 96002",
-      "email": "sp-alluri@ap.gov.in",
-      "workIn2026": "District law enforcement, anti-narcotics drives, agency border security, student protection, and community policing in interior tribal hamlets."
-    },
-    {
-      "id": "OFF-005",
-      "name": "Sri Ch. Venkateswara Rao",
-      "designation": "Assistant Project Officer (APO - Education)",
-      "level": "ITDA",
-      "department": "Tribal Welfare & Education",
-      "jurisdiction": "Paderu ITDA Educational Institutions",
-      "officeLocation": "ITDA Complex, Paderu",
-      "phone": "08935-250240",
-      "mobile": "+91 94909 57210",
-      "email": "apo-edu-paderu@ap.gov.in",
-      "workIn2026": "Monitoring 240+ Ashram High Schools, Post-Matric Hostels, attendance portal compliance, teacher deployment, and ensuring 75% attendance for scholarship eligibility."
-    },
-    {
-      "id": "OFF-006",
-      "name": "Sri L. Ranga Rao",
-      "designation": "District Tribal Welfare Officer (DTWO)",
-      "level": "District",
-      "department": "Tribal Welfare",
-      "jurisdiction": "ASR District",
-      "officeLocation": "Tribal Welfare Complex, Paderu",
-      "phone": "08935-250215",
-      "mobile": "+91 94909 57205",
-      "email": "dtwo-alluri@ap.gov.in",
-      "workIn2026": "Implementation of Post-Matric scholarships, Ambedkar Overseas scholarships, hostel admissions, tribal youth skill development, and community hall sanctions."
-    },
-    {
-      "id": "OFF-007",
-      "name": "Smt. P. Renuka",
-      "designation": "District Educational Officer (DEO)",
-      "level": "District",
-      "department": "School Education",
-      "jurisdiction": "ASR District",
-      "officeLocation": "DEO Office, Paderu",
-      "phone": "08935-250280",
-      "mobile": "+91 94909 57220",
-      "email": "deo-alluri@ap.gov.in",
-      "workIn2026": "Academic supervision of primary and secondary government schools, mid-day meals quality check, teacher training, and SSC board examinations."
-    },
-    {
-      "id": "OFF-008",
-      "name": "Dr. C. Jamal Basha",
-      "designation": "District Medical & Health Officer (DM&HO)",
-      "level": "District",
-      "department": "Health & Family Welfare",
-      "jurisdiction": "ASR District",
-      "officeLocation": "Medical & Health Office, Paderu",
-      "phone": "08935-250310",
-      "mobile": "+91 94909 57230",
-      "email": "dmho-alluri@ap.gov.in",
-      "workIn2026": "Supervision of 48 agency PHCs/CHCs, mobile medical units (MMUs), malaria control, student health checkups in residential hostels, and maternal health."
-    },
-    {
-      "id": "OFF-009",
-      "name": "Sri P. Ambedkar",
-      "designation": "District Revenue Officer (DRO)",
-      "level": "District",
-      "department": "Revenue & Magisterial",
-      "jurisdiction": "ASR District",
-      "officeLocation": "Collectorate, Paderu",
-      "phone": "08935-293452",
-      "mobile": "+91 94910 61203",
-      "email": "dro-alluri@ap.gov.in",
-      "workIn2026": "District revenue appeals, land acquisition, certificate issuances (Caste, Income, Residence), election coordination, and protocol management."
-    },
-    {
-      "id": "OFF-010",
-      "name": "Sri K. Appala Naidu",
-      "designation": "Revenue Divisional Officer (RDO), Paderu",
-      "level": "Division",
-      "department": "Revenue Sub-Division",
-      "jurisdiction": "Paderu Revenue Division (11 Mandals)",
-      "officeLocation": "Sub-Collector Office, Paderu",
-      "phone": "08935-250110",
-      "mobile": "+91 94910 61210",
-      "email": "rdo-paderu@ap.gov.in",
-      "workIn2026": "Sub-divisional magistrate, revenue court disputes, inspection of mandal tahsildars, disaster management, and public distribution verification."
-    },
-    {
-      "id": "OFF-011",
-      "name": "Sri M. V. Satyanarayana",
-      "designation": "Executive Engineer (EE), Tribal Welfare Engineering",
-      "level": "District",
-      "department": "Engineering & Infrastructure",
-      "jurisdiction": "Paderu ITDA Engineering Division",
-      "officeLocation": "Engineering Office, ITDA, Paderu",
-      "phone": "08935-250350",
-      "mobile": "+91 94909 57215",
-      "email": "ee-twed-paderu@ap.gov.in",
-      "workIn2026": "Civil construction of modern Ashram high school complexes, tribal girls' hostels, drinking water networks, and school sports infrastructure."
-    },
-    {
-      "id": "OFF-012",
-      "name": "Sri S. Ramana Murthy",
-      "designation": "District Panchayat Officer (DPO)",
-      "level": "District",
-      "department": "Panchayat Raj & Rural Governance",
-      "jurisdiction": "ASR District (245+ Gram Panchayats)",
-      "officeLocation": "DPO Office, Paderu",
-      "phone": "08935-250410",
-      "mobile": "+91 94910 61250",
-      "email": "dpo-alluri@ap.gov.in",
-      "workIn2026": "Gram Panchayat administration, sanitation drives in tribal villages, solid waste management, and monitoring of Village Secretariats (Grama Sachivalayams)."
-    },
-    {
-      "id": "OFF-013",
-      "name": "Sri B. Kameswara Rao",
-      "designation": "Tahsildar & Executive Magistrate, Paderu",
-      "level": "Mandalam",
-      "department": "Revenue",
-      "jurisdiction": "Paderu Mandal (Headquarters)",
-      "officeLocation": "Tahsildar Office, Paderu",
-      "phone": "08935-250125",
-      "mobile": "+91 94910 61280",
-      "email": "tahsildar-paderu@ap.gov.in",
-      "workIn2026": "Mandal land records, issuance of Integrated Caste & Income certificates for student scholarships, law and order, and local grievance redressal."
-    },
-    {
-      "id": "OFF-014",
-      "name": "Smt. M. Saraswathi",
-      "designation": "Mandal Parishad Development Officer (MPDO), Paderu",
-      "level": "Mandalam",
-      "department": "Panchayat Raj & Rural Governance",
-      "jurisdiction": "Paderu Mandal",
-      "officeLocation": "MPDO Office, Paderu",
-      "phone": "08935-250130",
-      "mobile": "+91 94910 61300",
-      "email": "mpdo-paderu@ap.gov.in",
-      "workIn2026": "MGNREGS rural employment, rural road repair, oversight of Grama Sachivalayams, drinking water schemes, and tribal housing development."
-    },
-    {
-      "id": "OFF-015",
-      "name": "Sri V. Govinda Rao",
-      "designation": "Tahsildar, Araku Valley",
-      "level": "Mandalam",
-      "department": "Revenue",
-      "jurisdiction": "Araku Valley Mandal",
-      "officeLocation": "Tahsildar Office, Araku Valley",
-      "phone": "08936-249222",
-      "mobile": "+91 94910 61281",
-      "email": "tahsildar-araku@ap.gov.in",
-      "workIn2026": "Tourism zone land verification, tribal land protection, farmer certifications, and grievance handling for local tribal farmers."
-    },
-    {
-      "id": "OFF-016",
-      "name": "Village Welfare & Education Assistant (W&ED)",
-      "designation": "Welfare & Education Secretary",
-      "level": "Grama Panchayat / Village",
-      "department": "Grama Sachivalayam System",
-      "jurisdiction": "Gram Panchayats across 11 Agency Mandals",
-      "officeLocation": "Grama Sachivalayam (Village Secretariats)",
-      "phone": "1902 (Toll Free) / CUG",
-      "mobile": "+91 94910 61500 (Representative)",
-      "email": "welfare-village@ap.gov.in",
-      "workIn2026": "The village-level frontline officer for students: monitors daily school and college attendance, reports student dropouts, verifies scholarship eligibility, and coordinates with tribal parents."
-    },
-    {
-      "id": "OFF-017",
-      "name": "Panchayat Secretary (Grade V / VI)",
-      "designation": "Panchayat Secretary",
-      "level": "Grama Panchayat / Village",
-      "department": "Panchayat Raj & Rural Governance",
-      "jurisdiction": "Village Gram Panchayats (Paderu, Araku, etc.)",
-      "officeLocation": "Grama Panchayat Offices",
-      "phone": "08935-250100",
-      "mobile": "+91 94910 61510 (Representative)",
-      "email": "panchayat-sec@ap.gov.in",
-      "workIn2026": "Executive head of Gram Panchayat: street lighting, village sanitation, drinking water chlorination, birth/death registration, and Grama Sabha records."
-    },
-    {
-      "id": "OFF-018",
-      "name": "Village Revenue Officer (VRO - Grade II)",
-      "designation": "Village Revenue Officer",
-      "level": "Grama Panchayat / Village",
-      "department": "District Administration & Revenue",
-      "jurisdiction": "Revenue Villages across ASR Agency",
-      "officeLocation": "Village Secretariat",
-      "phone": "08935-250101",
-      "mobile": "+91 94910 61520 (Representative)",
-      "email": "vro-alluri@ap.gov.in",
-      "workIn2026": "Field inspection of student residential proof, income verification, land records update, natural disaster crop loss reporting, and patta passbooks."
-    }
-  ];
+  {
+    "id": "OFF-001",
+    "name": "Sri N. Chandrababu Naidu",
+    "designation": "Hon'ble Chief Minister, Govt of Andhra Pradesh",
+    "level": "State",
+    "mandal": "District HQ / State",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "State of Andhra Pradesh (Head of Administration)",
+    "officeLocation": "AP Secretariat, 1st Block, Velagapudi, Amaravati",
+    "phone": "0863-2441521",
+    "mobile": "+91 94401 10001",
+    "email": "cm@ap.gov.in",
+    "workIn2026": "Apex governance, monitoring Swarna Andhra 2047 tribal roadmap, ITDA development mission, remote agency internet connectivity and student skill hubs."
+  },
+  {
+    "id": "OFF-002",
+    "name": "Sri Pawan Kalyan",
+    "designation": "Hon'ble Deputy Chief Minister & Minister for Panchayat Raj & Rural Dev",
+    "level": "State",
+    "mandal": "District HQ / State",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Panchayat Raj, Rural Water Supply, Forest & Environment, AP",
+    "officeLocation": "AP Secretariat, 2nd Block, Velagapudi, Amaravati",
+    "phone": "0863-2441525",
+    "mobile": "+91 94401 10002",
+    "email": "deputycm-pr@ap.gov.in",
+    "workIn2026": "Panchayat Raj empowerment in 5th Schedule agency areas, Jal Jeevan Mission safe drinking water in every tribal hamlet, rural roads and environmental protection in agency tracts."
+  },
+  {
+    "id": "OFF-003",
+    "name": "Smt. Gummadi Sandhya Rani",
+    "designation": "Hon'ble Minister for Tribal Welfare & Women Empowerment",
+    "level": "State",
+    "mandal": "District HQ / State",
+    "department": "Tribal Welfare & Education",
+    "jurisdiction": "Tribal Welfare Department, Govt of Andhra Pradesh",
+    "officeLocation": "AP Secretariat, 4th Block, Velagapudi, Amaravati",
+    "phone": "0863-2441540",
+    "mobile": "+91 94401 10005",
+    "email": "min-tribalwelfare@ap.gov.in",
+    "workIn2026": "Policy direction for 11 ITDAs, supervision of 400+ Tribal Ashram Schools, Post-Matric hostels, Jagananna Vidya Deevena & Vasathi Deevena scholarship distribution, overcoming leadership vacancies."
+  },
+  {
+    "id": "OFF-004",
+    "name": "Sri K. Sasidhar, IAS",
+    "designation": "Principal Secretary to Government, Tribal Welfare Dept",
+    "level": "State",
+    "mandal": "District HQ / State",
+    "department": "Tribal Welfare & Education",
+    "jurisdiction": "Tribal Welfare Administration, Andhra Pradesh",
+    "officeLocation": "4th Block, AP Secretariat, Velagapudi",
+    "phone": "0863-2444555",
+    "mobile": "+91 94901 55001",
+    "email": "prlsecy-tw@ap.gov.in",
+    "workIn2026": "Tribal Sub-Plan allocations, recruitment of teachers and wardens for agency schools, tribal healthcare infrastructure upgrades."
+  },
+  {
+    "id": "OFF-005",
+    "name": "Sri Praveen Kumar, IAS",
+    "designation": "Commissioner of Tribal Welfare, AP",
+    "level": "State",
+    "mandal": "District HQ / State",
+    "department": "Tribal Welfare & Education",
+    "jurisdiction": "Statewide Directorate of Tribal Welfare",
+    "officeLocation": "Tribal Welfare Bhavan, Tadepalli, Guntur Dist",
+    "phone": "0866-2575522",
+    "mobile": "+91 94901 55002",
+    "email": "director-tw@ap.gov.in",
+    "workIn2026": "Operational rollout of Smart Attendance in tribal institutions, supply of nutritious diet in hostels, execution of Special Central Assistance projects."
+  },
+  {
+    "id": "OFF-006",
+    "name": "Smt. T. Nishanthi, IAS",
+    "designation": "District Collector & District Magistrate",
+    "level": "District",
+    "mandal": "District HQ / State",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Alluri Sitharama Raju (ASR) District (Entire 11 Mandals & Rampachodavaram)",
+    "officeLocation": "District Collectorate, Paderu - 531024",
+    "phone": "08935-293448",
+    "mobile": "+91 94910 61201",
+    "email": "collector-alluri@ap.gov.in",
+    "workIn2026": "Head of District Administration, overall coordination of 11 ITDA agency mandals, disaster relief, law and order, and public grievance redressal."
+  },
+  {
+    "id": "OFF-007",
+    "name": "Smt. Pooja Tirumani, IAS",
+    "designation": "Joint Collector & Additional District Magistrate",
+    "level": "District",
+    "mandal": "District HQ / State",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "ASR District",
+    "officeLocation": "Collectorate, Paderu",
+    "phone": "08935-293450",
+    "mobile": "+91 90147 90402",
+    "email": "jc-alluri@ap.gov.in",
+    "workIn2026": "Public Distribution System (PDS) in remote agency villages, welfare scheme disbursements, land administration, and rural development programs."
+  },
+  {
+    "id": "OFF-008",
+    "name": "Sri Amit Bardar, IPS",
+    "designation": "Superintendent of Police (SP)",
+    "level": "District",
+    "mandal": "District HQ / State",
+    "department": "Police & Law Enforcement",
+    "jurisdiction": "ASR District Police Division",
+    "officeLocation": "District Police Office, Paderu",
+    "phone": "08931-250233",
+    "mobile": "+91 94407 96002",
+    "email": "sp-alluri@appolice.gov.in",
+    "workIn2026": "Agency policing, border surveillance with Odisha, combating illicit ganja cultivation via Operation Parivarthana, tribal community policing."
+  },
+  {
+    "id": "OFF-009",
+    "name": "Sri K. Sanyasi Rao",
+    "designation": "District Revenue Officer (DRO)",
+    "level": "District",
+    "mandal": "District HQ / State",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Revenue Administration, ASR District",
+    "officeLocation": "Collectorate, Paderu",
+    "phone": "08935-293452",
+    "mobile": "+91 94910 61203",
+    "email": "dro-alluri@ap.gov.in",
+    "workIn2026": "Land records digitization under 1/70 Act, settlement of podu lands, RoFR patta distributions, coordination with Tahsildars across all 11 mandals."
+  },
+  {
+    "id": "OFF-010",
+    "name": "Dr. Jamal Basha",
+    "designation": "District Medical & Health Officer (DM&HO)",
+    "level": "District",
+    "mandal": "District HQ / State",
+    "department": "Health & Medical",
+    "jurisdiction": "All CHCs, PHCs and Village Clinics in ASR District",
+    "officeLocation": "District Health Complex, Paderu",
+    "phone": "08935-250230",
+    "mobile": "+91 94408 14002",
+    "email": "dmho-alluri@ap.gov.in",
+    "workIn2026": "Eradication of seasonal fevers (malaria/dengue), tracking sickle cell anemia among tribal students, 104/108 mobile clinics, maternal death reduction."
+  },
+  {
+    "id": "OFF-011",
+    "name": "Sri M. Brahmaji",
+    "designation": "District Educational Officer (DEO)",
+    "level": "District",
+    "mandal": "District HQ / State",
+    "department": "Tribal Welfare & Education",
+    "jurisdiction": "All Schools (Govt, ZP, MP) in ASR District",
+    "officeLocation": "DEO Office, Near Tala-Singi, Paderu",
+    "phone": "08935-250244",
+    "mobile": "+91 94409 05002",
+    "email": "deo-alluri@ap.gov.in",
+    "workIn2026": "Supervision of 10th class public exams, teacher rationalization in agency areas, midday meal quality audits, integration of smart attendance."
+  },
+  {
+    "id": "OFF-012",
+    "name": "Sri P. Sitaramarao",
+    "designation": "District Panchayat Officer (DPO)",
+    "level": "District",
+    "mandal": "District HQ / State",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "245+ Gram Panchayats across ASR District",
+    "officeLocation": "Panchayat Bhavan, Paderu",
+    "phone": "08935-250255",
+    "mobile": "+91 94409 06002",
+    "email": "dpo-alluri@ap.gov.in",
+    "workIn2026": "Monitoring Grama Sachivalayams, civic amenities in tribal habitations, solid waste management, drinking water sanitation."
+  },
+  {
+    "id": "OFF-013",
+    "name": "Sri K. Muralikrishna",
+    "designation": "Project Director (PD), DRDA",
+    "level": "District",
+    "mandal": "District HQ / State",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "ASR District",
+    "officeLocation": "DRDA Complex, Paderu",
+    "phone": "08935-250266",
+    "mobile": "+91 94409 07002",
+    "email": "pddrda-alluri@ap.gov.in",
+    "workIn2026": "YSR Asara, Sunna Vaddi, self-help groups (SHG) micro-finance for tribal women, Araku organic coffee marketing."
+  },
+  {
+    "id": "OFF-014",
+    "name": "Sri Aditya Verma, IAS",
+    "designation": "Project Officer (PO), ITDA Paderu",
+    "level": "ITDA",
+    "mandal": "District HQ / State",
+    "department": "Tribal Welfare & Education",
+    "jurisdiction": "Paderu ITDA (11 Scheduled Agency Mandals)",
+    "officeLocation": "ITDA Administrative Complex, Paderu",
+    "phone": "08935-250222",
+    "mobile": "+91 94909 57002",
+    "email": "poitda-paderu@ap.gov.in",
+    "workIn2026": "Single-line administrative head for tribal development, execution of tribal sub-plan, supervision of Ashram schools, Post-Matric hostels, and student welfare portals."
+  },
+  {
+    "id": "OFF-015",
+    "name": "Sri Ch. Venkateswara Rao",
+    "designation": "Assistant Project Officer (APO - Education)",
+    "level": "ITDA",
+    "mandal": "District HQ / State",
+    "department": "Tribal Welfare & Education",
+    "jurisdiction": "All Ashram Schools & Hostels in Paderu ITDA",
+    "officeLocation": "ITDA Complex, Paderu",
+    "phone": "08935-250225",
+    "mobile": "+91 94909 57005",
+    "email": "apoedu-paderu@ap.gov.in",
+    "workIn2026": "Daily tracking of student attendance across 240+ tribal hostels, student scholarship verification, mess inspections, SSC exam special coaching."
+  },
+  {
+    "id": "OFF-016",
+    "name": "Sri K. Prabhakar Rao",
+    "designation": "Assistant Project Officer (APO - General)",
+    "level": "ITDA",
+    "mandal": "District HQ / State",
+    "department": "Tribal Welfare & Education",
+    "jurisdiction": "ITDA Paderu Jurisdiction",
+    "officeLocation": "ITDA Complex, Paderu",
+    "phone": "08935-250226",
+    "mobile": "+91 94909 57006",
+    "email": "apogen-paderu@ap.gov.in",
+    "workIn2026": "Establishment, budget allocation, land transfers, coordination of special central assistance (SCA) for tribal villages."
+  },
+  {
+    "id": "OFF-017",
+    "name": "Sri G. Vijaya Kumar",
+    "designation": "Deputy Director (DD), Tribal Welfare",
+    "level": "ITDA",
+    "mandal": "District HQ / State",
+    "department": "Tribal Welfare & Education",
+    "jurisdiction": "11 Agency Mandals of Paderu ITDA",
+    "officeLocation": "Tribal Welfare Bhavan, ITDA Road, Paderu",
+    "phone": "08935-250228",
+    "mobile": "+91 94909 57008",
+    "email": "ddtw-paderu@ap.gov.in",
+    "workIn2026": "Hostel admissions, distribution of student uniforms, textbooks, notebook kits, sanction of pre-matric and post-matric tribal scholarships."
+  },
+  {
+    "id": "OFF-018",
+    "name": "Er. K. Venkata Ramana",
+    "designation": "Executive Engineer (EE), Tribal Welfare Engineering Dept (TWED)",
+    "level": "ITDA",
+    "mandal": "District HQ / State",
+    "department": "Engineering & Infrastructure",
+    "jurisdiction": "Tribal Engineering Works, Paderu ITDA",
+    "officeLocation": "TWED Division Office, Paderu",
+    "phone": "08935-250235",
+    "mobile": "+91 94909 57010",
+    "email": "eetwed-paderu@ap.gov.in",
+    "workIn2026": "Construction of modern Tribal Model Residential Schools, hostel building renovations, bridge and ghat road infrastructure in remote valleys."
+  },
+  {
+    "id": "OFF-019",
+    "name": "Er. M. Sanyasirao",
+    "designation": "Executive Engineer (EE), Panchayat Raj Engineering Division",
+    "level": "ITDA",
+    "mandal": "District HQ / State",
+    "department": "Engineering & Infrastructure",
+    "jurisdiction": "Rural Roads & Buildings, ASR Agency",
+    "officeLocation": "PR Division Office, Paderu",
+    "phone": "08935-250238",
+    "mobile": "+91 94909 57012",
+    "email": "eepr-paderu@ap.gov.in",
+    "workIn2026": "All-weather connectivity to unreached tribal habitations under PMGSY, Sachivalayam building constructions."
+  },
+  {
+    "id": "OFF-020",
+    "name": "Er. S. Appala Naidu",
+    "designation": "Executive Engineer (EE), Rural Water Supply & Sanitation (RWSS)",
+    "level": "ITDA",
+    "mandal": "District HQ / State",
+    "department": "Engineering & Infrastructure",
+    "jurisdiction": "Rural Water Schemes, 11 Mandals",
+    "officeLocation": "RWSS Division Office, Paderu",
+    "phone": "08935-250240",
+    "mobile": "+91 94909 57014",
+    "email": "eerwss-paderu@ap.gov.in",
+    "workIn2026": "Providing piped water to every tribal school and hostel through gravity flow schemes and solar pumps."
+  },
+  {
+    "id": "OFF-021",
+    "name": "Sri N. Trinadha Rao",
+    "designation": "District Tribal Welfare Officer (DTWO)",
+    "level": "ITDA",
+    "mandal": "District HQ / State",
+    "department": "Tribal Welfare & Education",
+    "jurisdiction": "ASR District",
+    "officeLocation": "Tribal Welfare Office, Paderu",
+    "phone": "08935-250242",
+    "mobile": "+91 94909 57016",
+    "email": "dtwo-alluri@ap.gov.in",
+    "workIn2026": "Welfare scheme disbursement, checking biometric attendance percentage for student grants, monitoring hostel amenities."
+  },
+  {
+    "id": "OFF-022",
+    "name": "Sri B. Rahul, IAS",
+    "designation": "Sub-Collector & Sub-Divisional Magistrate",
+    "level": "Division",
+    "mandal": "Paderu",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Paderu Revenue Division (Paderu, Araku, Ananthagiri, Dumbriguda, Hukumpeta, Pedabayalu, Munchingiputtu, G. Madugula)",
+    "officeLocation": "Sub-Collector Office, Paderu",
+    "phone": "08935-250220",
+    "mobile": "+91 94910 61202",
+    "email": "subcollector-paderu@ap.gov.in",
+    "workIn2026": "Sub-divisional revenue administration, inquiry into 1/70 land alienation cases, appeal hearings on tribal land disputes, inspections of educational institutions."
+  },
+  {
+    "id": "OFF-023",
+    "name": "Sri G. Swaminathan, IAS",
+    "designation": "Sub-Collector & Sub-Divisional Magistrate",
+    "level": "Division",
+    "mandal": "District HQ / State",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Rampachodavaram Revenue Division",
+    "officeLocation": "Sub-Collectorate, Rampachodavaram",
+    "phone": "08864-243222",
+    "mobile": "+91 94910 61205",
+    "email": "subcollector-rampa@ap.gov.in",
+    "workIn2026": "Revenue administration in Godavari agency tract, Polavaram submergence tribal rehabilitation, land settlements."
+  },
+  {
+    "id": "OFF-024",
+    "name": "Sri K. Subbaraju",
+    "designation": "Sub-Divisional Police Officer (SDPO / DSP)",
+    "level": "Division",
+    "mandal": "Paderu",
+    "department": "Police & Law Enforcement",
+    "jurisdiction": "Paderu Police Sub-Division (Paderu, Hukumpeta, Pedabayalu, Munchingiputtu, G. Madugula)",
+    "officeLocation": "SDPO Office, Police Barracks Road, Paderu",
+    "phone": "08935-250223",
+    "mobile": "+91 94407 96003",
+    "email": "dsp-paderu@appolice.gov.in",
+    "workIn2026": "Law and order in central agency mandals, security for tribal welfare student campuses, anti-narcotics enforcement."
+  },
+  {
+    "id": "OFF-025",
+    "name": "Sri V. Trinadha Rao",
+    "designation": "Sub-Divisional Police Officer (SDPO / DSP)",
+    "level": "Division",
+    "mandal": "Chintapalli",
+    "department": "Police & Law Enforcement",
+    "jurisdiction": "Chintapalli Police Sub-Division (Chintapalli, G.K. Veedhi, Koyyuru)",
+    "officeLocation": "SDPO Office, Chintapalli",
+    "phone": "08937-252223",
+    "mobile": "+91 94407 96004",
+    "email": "dsp-chintapalli@appolice.gov.in",
+    "workIn2026": "Border security, anti-ganja raids, protection of students in remote forest settlements, surveillance on highways."
+  },
+  {
+    "id": "OFF-026",
+    "name": "Sri G. Satyanarayana",
+    "designation": "Mandal Parishad Development Officer (MPDO)",
+    "level": "Mandalam",
+    "mandal": "Paderu",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Paderu Mandal Parishad",
+    "officeLocation": "MPDO Office, Paderu Mandal HQ",
+    "phone": "+91 94909 57101",
+    "mobile": "+91 94909 57101",
+    "email": "mpdo-paderu@ap.gov.in",
+    "workIn2026": "Administrative head of Mandal Parishad, monitoring all Grama Sachivalayams in Paderu, execution of MGNREGS rural works, tribal village development plans."
+  },
+  {
+    "id": "OFF-027",
+    "name": "Sri M. Appala Swamy",
+    "designation": "Tahsildar & Mandal Executive Magistrate",
+    "level": "Mandalam",
+    "mandal": "Paderu",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Paderu Mandal Revenue Area",
+    "officeLocation": "Tahsildar Office, Paderu",
+    "phone": "+91 94910 61211",
+    "mobile": "+91 94910 61211",
+    "email": "tah-paderu@ap.gov.in",
+    "workIn2026": "Mandal executive magisterial duties, strict 1/70 land alienation act protection, issuance of digital tribal caste & income certificates for students, RoFR title deeds."
+  },
+  {
+    "id": "OFF-028",
+    "name": "Sri K. Rama Murthy",
+    "designation": "Mandal Educational Officer (MEO)",
+    "level": "Mandalam",
+    "mandal": "Paderu",
+    "department": "Tribal Welfare & Education",
+    "jurisdiction": "All Schools & Educational Hubs in Paderu Mandal",
+    "officeLocation": "MEO Office, Paderu",
+    "phone": "+91 94409 05101",
+    "mobile": "+91 94409 05101",
+    "email": "meo-paderu@ap.gov.in",
+    "workIn2026": "Monitoring school attendance across Paderu, mid-day meal quality checks, teacher attendance, enforcing 75% attendance threshold for board exam eligibility."
+  },
+  {
+    "id": "OFF-029",
+    "name": "Sri S. Venkateswara Rao",
+    "designation": "Assistant Tribal Welfare Officer (ATWO)",
+    "level": "Mandalam",
+    "mandal": "Paderu",
+    "department": "Tribal Welfare & Education",
+    "jurisdiction": "Tribal Hostels & Ashram Schools, Paderu Mandal",
+    "officeLocation": "ATWO Office, Paderu",
+    "phone": "+91 94909 57021",
+    "mobile": "+91 94909 57021",
+    "email": "atwo-paderu@ap.gov.in",
+    "workIn2026": "Welfare management for tribal residential institutions, mess inspections, sanctioning student scholarship grants, and resolving hostel admission issues."
+  },
+  {
+    "id": "OFF-030",
+    "name": "Dr. Ch. Prasanth, MBBS",
+    "designation": "Medical Officer",
+    "level": "Mandalam",
+    "mandal": "Paderu",
+    "department": "Health & Medical",
+    "jurisdiction": "Paderu District Area Hospital, Paderu Mandal",
+    "officeLocation": "Paderu District Area Hospital",
+    "phone": "+91 94408 14101",
+    "mobile": "+91 94408 14101",
+    "email": "mo-paderu@ap.gov.in",
+    "workIn2026": "Supervising rural health, periodic health checkups of student hostel residents, managing emergency 108/104 ambulances, fever clinic protocols."
+  },
+  {
+    "id": "OFF-031",
+    "name": "Sri B. Srinivas, Circle Inspector",
+    "designation": "Station House Officer (SHO / Police)",
+    "level": "Mandalam",
+    "mandal": "Paderu",
+    "department": "Police & Law Enforcement",
+    "jurisdiction": "Paderu Police Station Jurisdiction",
+    "officeLocation": "Paderu Police Station",
+    "phone": "+91 94407 96101",
+    "mobile": "+91 94407 96101",
+    "email": "sho-paderu@appolice.gov.in",
+    "workIn2026": "Law & order, student transit safety on ghat roads, school campus protection, curbing illicit activities, community youth sports initiatives."
+  },
+  {
+    "id": "OFF-032",
+    "name": "Sri P. Kameswara Rao",
+    "designation": "Mandal Parishad Development Officer (MPDO)",
+    "level": "Mandalam",
+    "mandal": "Araku Valley",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Araku Valley Mandal Parishad",
+    "officeLocation": "MPDO Office, Araku Valley Mandal HQ",
+    "phone": "+91 94909 57102",
+    "mobile": "+91 94909 57102",
+    "email": "mpdo-araku@ap.gov.in",
+    "workIn2026": "Administrative head of Mandal Parishad, monitoring all Grama Sachivalayams in Araku Valley, execution of MGNREGS rural works, tribal village development plans."
+  },
+  {
+    "id": "OFF-033",
+    "name": "Sri B. Venkata Rao",
+    "designation": "Tahsildar & Mandal Executive Magistrate",
+    "level": "Mandalam",
+    "mandal": "Araku Valley",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Araku Valley Mandal Revenue Area",
+    "officeLocation": "Tahsildar Office, Araku Valley",
+    "phone": "+91 94910 61212",
+    "mobile": "+91 94910 61212",
+    "email": "tah-araku@ap.gov.in",
+    "workIn2026": "Mandal executive magisterial duties, strict 1/70 land alienation act protection, issuance of digital tribal caste & income certificates for students, RoFR title deeds."
+  },
+  {
+    "id": "OFF-034",
+    "name": "Smt. L. Sunitha",
+    "designation": "Mandal Educational Officer (MEO)",
+    "level": "Mandalam",
+    "mandal": "Araku Valley",
+    "department": "Tribal Welfare & Education",
+    "jurisdiction": "All Schools & Educational Hubs in Araku Valley Mandal",
+    "officeLocation": "MEO Office, Araku Valley",
+    "phone": "+91 94409 05102",
+    "mobile": "+91 94409 05102",
+    "email": "meo-araku@ap.gov.in",
+    "workIn2026": "Monitoring school attendance across Araku Valley, mid-day meal quality checks, teacher attendance, enforcing 75% attendance threshold for board exam eligibility."
+  },
+  {
+    "id": "OFF-035",
+    "name": "Sri D. Someswara Rao",
+    "designation": "Assistant Tribal Welfare Officer (ATWO)",
+    "level": "Mandalam",
+    "mandal": "Araku Valley",
+    "department": "Tribal Welfare & Education",
+    "jurisdiction": "Tribal Hostels & Ashram Schools, Araku Valley Mandal",
+    "officeLocation": "ATWO Office, Araku Valley",
+    "phone": "+91 94909 57022",
+    "mobile": "+91 94909 57022",
+    "email": "atwo-araku@ap.gov.in",
+    "workIn2026": "Welfare management for tribal residential institutions, mess inspections, sanctioning student scholarship grants, and resolving hostel admission issues."
+  },
+  {
+    "id": "OFF-036",
+    "name": "Dr. K. Swetha, MBBS",
+    "designation": "Medical Officer",
+    "level": "Mandalam",
+    "mandal": "Araku Valley",
+    "department": "Health & Medical",
+    "jurisdiction": "Araku Valley Community Health Centre (CHC), Araku Valley Mandal",
+    "officeLocation": "Araku Valley Community Health Centre (CHC)",
+    "phone": "+91 94408 14102",
+    "mobile": "+91 94408 14102",
+    "email": "mo-araku@ap.gov.in",
+    "workIn2026": "Supervising rural health, periodic health checkups of student hostel residents, managing emergency 108/104 ambulances, fever clinic protocols."
+  },
+  {
+    "id": "OFF-037",
+    "name": "Sri T. Govinda Rao, Sub-Inspector",
+    "designation": "Station House Officer (SHO / Police)",
+    "level": "Mandalam",
+    "mandal": "Araku Valley",
+    "department": "Police & Law Enforcement",
+    "jurisdiction": "Araku Valley Police Station Jurisdiction",
+    "officeLocation": "Araku Valley Police Station",
+    "phone": "+91 94407 96102",
+    "mobile": "+91 94407 96102",
+    "email": "sho-araku@appolice.gov.in",
+    "workIn2026": "Law & order, student transit safety on ghat roads, school campus protection, curbing illicit activities, community youth sports initiatives."
+  },
+  {
+    "id": "OFF-038",
+    "name": "Sri M. Venkataramana",
+    "designation": "Mandal Parishad Development Officer (MPDO)",
+    "level": "Mandalam",
+    "mandal": "Ananthagiri",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Ananthagiri Mandal Parishad",
+    "officeLocation": "MPDO Office, Ananthagiri Mandal HQ",
+    "phone": "+91 94909 57103",
+    "mobile": "+91 94909 57103",
+    "email": "mpdo-ananthagiri@ap.gov.in",
+    "workIn2026": "Administrative head of Mandal Parishad, monitoring all Grama Sachivalayams in Ananthagiri, execution of MGNREGS rural works, tribal village development plans."
+  },
+  {
+    "id": "OFF-039",
+    "name": "Sri K. Demudu",
+    "designation": "Tahsildar & Mandal Executive Magistrate",
+    "level": "Mandalam",
+    "mandal": "Ananthagiri",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Ananthagiri Mandal Revenue Area",
+    "officeLocation": "Tahsildar Office, Ananthagiri",
+    "phone": "+91 94910 61213",
+    "mobile": "+91 94910 61213",
+    "email": "tah-ananthagiri@ap.gov.in",
+    "workIn2026": "Mandal executive magisterial duties, strict 1/70 land alienation act protection, issuance of digital tribal caste & income certificates for students, RoFR title deeds."
+  },
+  {
+    "id": "OFF-040",
+    "name": "Sri S. Appalaraju",
+    "designation": "Mandal Educational Officer (MEO)",
+    "level": "Mandalam",
+    "mandal": "Ananthagiri",
+    "department": "Tribal Welfare & Education",
+    "jurisdiction": "All Schools & Educational Hubs in Ananthagiri Mandal",
+    "officeLocation": "MEO Office, Ananthagiri",
+    "phone": "+91 94409 05103",
+    "mobile": "+91 94409 05103",
+    "email": "meo-ananthagiri@ap.gov.in",
+    "workIn2026": "Monitoring school attendance across Ananthagiri, mid-day meal quality checks, teacher attendance, enforcing 75% attendance threshold for board exam eligibility."
+  },
+  {
+    "id": "OFF-041",
+    "name": "Sri T. Rambabu",
+    "designation": "Assistant Tribal Welfare Officer (ATWO)",
+    "level": "Mandalam",
+    "mandal": "Ananthagiri",
+    "department": "Tribal Welfare & Education",
+    "jurisdiction": "Tribal Hostels & Ashram Schools, Ananthagiri Mandal",
+    "officeLocation": "ATWO Office, Ananthagiri",
+    "phone": "+91 94909 57023",
+    "mobile": "+91 94909 57023",
+    "email": "atwo-ananthagiri@ap.gov.in",
+    "workIn2026": "Welfare management for tribal residential institutions, mess inspections, sanctioning student scholarship grants, and resolving hostel admission issues."
+  },
+  {
+    "id": "OFF-042",
+    "name": "Dr. N. Rajesh, MBBS",
+    "designation": "Medical Officer",
+    "level": "Mandalam",
+    "mandal": "Ananthagiri",
+    "department": "Health & Medical",
+    "jurisdiction": "Ananthagiri Primary Health Centre, Ananthagiri Mandal",
+    "officeLocation": "Ananthagiri Primary Health Centre",
+    "phone": "+91 94408 14103",
+    "mobile": "+91 94408 14103",
+    "email": "mo-ananthagiri@ap.gov.in",
+    "workIn2026": "Supervising rural health, periodic health checkups of student hostel residents, managing emergency 108/104 ambulances, fever clinic protocols."
+  },
+  {
+    "id": "OFF-043",
+    "name": "Sri P. Sanyasi Naidu, Sub-Inspector",
+    "designation": "Station House Officer (SHO / Police)",
+    "level": "Mandalam",
+    "mandal": "Ananthagiri",
+    "department": "Police & Law Enforcement",
+    "jurisdiction": "Ananthagiri Police Station Jurisdiction",
+    "officeLocation": "Ananthagiri Police Station",
+    "phone": "+91 94407 96103",
+    "mobile": "+91 94407 96103",
+    "email": "sho-ananthagiri@appolice.gov.in",
+    "workIn2026": "Law & order, student transit safety on ghat roads, school campus protection, curbing illicit activities, community youth sports initiatives."
+  },
+  {
+    "id": "OFF-044",
+    "name": "Sri S. Somulu",
+    "designation": "Mandal Parishad Development Officer (MPDO)",
+    "level": "Mandalam",
+    "mandal": "Dumbriguda",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Dumbriguda Mandal Parishad",
+    "officeLocation": "MPDO Office, Dumbriguda Mandal HQ",
+    "phone": "+91 94909 57104",
+    "mobile": "+91 94909 57104",
+    "email": "mpdo-dumbriguda@ap.gov.in",
+    "workIn2026": "Administrative head of Mandal Parishad, monitoring all Grama Sachivalayams in Dumbriguda, execution of MGNREGS rural works, tribal village development plans."
+  },
+  {
+    "id": "OFF-045",
+    "name": "Sri D. Jagannadham",
+    "designation": "Tahsildar & Mandal Executive Magistrate",
+    "level": "Mandalam",
+    "mandal": "Dumbriguda",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Dumbriguda Mandal Revenue Area",
+    "officeLocation": "Tahsildar Office, Dumbriguda",
+    "phone": "+91 94910 61214",
+    "mobile": "+91 94910 61214",
+    "email": "tah-dumbriguda@ap.gov.in",
+    "workIn2026": "Mandal executive magisterial duties, strict 1/70 land alienation act protection, issuance of digital tribal caste & income certificates for students, RoFR title deeds."
+  },
+  {
+    "id": "OFF-046",
+    "name": "Sri P. Dharma Rao",
+    "designation": "Mandal Educational Officer (MEO)",
+    "level": "Mandalam",
+    "mandal": "Dumbriguda",
+    "department": "Tribal Welfare & Education",
+    "jurisdiction": "All Schools & Educational Hubs in Dumbriguda Mandal",
+    "officeLocation": "MEO Office, Dumbriguda",
+    "phone": "+91 94409 05104",
+    "mobile": "+91 94409 05104",
+    "email": "meo-dumbriguda@ap.gov.in",
+    "workIn2026": "Monitoring school attendance across Dumbriguda, mid-day meal quality checks, teacher attendance, enforcing 75% attendance threshold for board exam eligibility."
+  },
+  {
+    "id": "OFF-047",
+    "name": "Sri Ch. Sanyasirao",
+    "designation": "Assistant Tribal Welfare Officer (ATWO)",
+    "level": "Mandalam",
+    "mandal": "Dumbriguda",
+    "department": "Tribal Welfare & Education",
+    "jurisdiction": "Tribal Hostels & Ashram Schools, Dumbriguda Mandal",
+    "officeLocation": "ATWO Office, Dumbriguda",
+    "phone": "+91 94909 57024",
+    "mobile": "+91 94909 57024",
+    "email": "atwo-dumbriguda@ap.gov.in",
+    "workIn2026": "Welfare management for tribal residential institutions, mess inspections, sanctioning student scholarship grants, and resolving hostel admission issues."
+  },
+  {
+    "id": "OFF-048",
+    "name": "Dr. G. Pavani, MBBS",
+    "designation": "Medical Officer",
+    "level": "Mandalam",
+    "mandal": "Dumbriguda",
+    "department": "Health & Medical",
+    "jurisdiction": "Dumbriguda Primary Health Centre, Dumbriguda Mandal",
+    "officeLocation": "Dumbriguda Primary Health Centre",
+    "phone": "+91 94408 14104",
+    "mobile": "+91 94408 14104",
+    "email": "mo-dumbriguda@ap.gov.in",
+    "workIn2026": "Supervising rural health, periodic health checkups of student hostel residents, managing emergency 108/104 ambulances, fever clinic protocols."
+  },
+  {
+    "id": "OFF-049",
+    "name": "Sri M. Simhachalam, Sub-Inspector",
+    "designation": "Station House Officer (SHO / Police)",
+    "level": "Mandalam",
+    "mandal": "Dumbriguda",
+    "department": "Police & Law Enforcement",
+    "jurisdiction": "Dumbriguda Police Station Jurisdiction",
+    "officeLocation": "Dumbriguda Police Station",
+    "phone": "+91 94407 96104",
+    "mobile": "+91 94407 96104",
+    "email": "sho-dumbriguda@appolice.gov.in",
+    "workIn2026": "Law & order, student transit safety on ghat roads, school campus protection, curbing illicit activities, community youth sports initiatives."
+  },
+  {
+    "id": "OFF-050",
+    "name": "Sri B. Apparao",
+    "designation": "Mandal Parishad Development Officer (MPDO)",
+    "level": "Mandalam",
+    "mandal": "Hukumpeta",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Hukumpeta Mandal Parishad",
+    "officeLocation": "MPDO Office, Hukumpeta Mandal HQ",
+    "phone": "+91 94909 57105",
+    "mobile": "+91 94909 57105",
+    "email": "mpdo-hukumpeta@ap.gov.in",
+    "workIn2026": "Administrative head of Mandal Parishad, monitoring all Grama Sachivalayams in Hukumpeta, execution of MGNREGS rural works, tribal village development plans."
+  },
+  {
+    "id": "OFF-051",
+    "name": "Sri K. Trinadha Rao",
+    "designation": "Tahsildar & Mandal Executive Magistrate",
+    "level": "Mandalam",
+    "mandal": "Hukumpeta",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Hukumpeta Mandal Revenue Area",
+    "officeLocation": "Tahsildar Office, Hukumpeta",
+    "phone": "+91 94910 61215",
+    "mobile": "+91 94910 61215",
+    "email": "tah-hukumpeta@ap.gov.in",
+    "workIn2026": "Mandal executive magisterial duties, strict 1/70 land alienation act protection, issuance of digital tribal caste & income certificates for students, RoFR title deeds."
+  },
+  {
+    "id": "OFF-052",
+    "name": "Sri V. Somasekhar",
+    "designation": "Mandal Educational Officer (MEO)",
+    "level": "Mandalam",
+    "mandal": "Hukumpeta",
+    "department": "Tribal Welfare & Education",
+    "jurisdiction": "All Schools & Educational Hubs in Hukumpeta Mandal",
+    "officeLocation": "MEO Office, Hukumpeta",
+    "phone": "+91 94409 05105",
+    "mobile": "+91 94409 05105",
+    "email": "meo-hukumpeta@ap.gov.in",
+    "workIn2026": "Monitoring school attendance across Hukumpeta, mid-day meal quality checks, teacher attendance, enforcing 75% attendance threshold for board exam eligibility."
+  },
+  {
+    "id": "OFF-053",
+    "name": "Sri G. Prasad",
+    "designation": "Assistant Tribal Welfare Officer (ATWO)",
+    "level": "Mandalam",
+    "mandal": "Hukumpeta",
+    "department": "Tribal Welfare & Education",
+    "jurisdiction": "Tribal Hostels & Ashram Schools, Hukumpeta Mandal",
+    "officeLocation": "ATWO Office, Hukumpeta",
+    "phone": "+91 94909 57025",
+    "mobile": "+91 94909 57025",
+    "email": "atwo-hukumpeta@ap.gov.in",
+    "workIn2026": "Welfare management for tribal residential institutions, mess inspections, sanctioning student scholarship grants, and resolving hostel admission issues."
+  },
+  {
+    "id": "OFF-054",
+    "name": "Dr. V. Suresh, MBBS",
+    "designation": "Medical Officer",
+    "level": "Mandalam",
+    "mandal": "Hukumpeta",
+    "department": "Health & Medical",
+    "jurisdiction": "Hukumpeta Primary Health Centre, Hukumpeta Mandal",
+    "officeLocation": "Hukumpeta Primary Health Centre",
+    "phone": "+91 94408 14105",
+    "mobile": "+91 94408 14105",
+    "email": "mo-hukumpeta@ap.gov.in",
+    "workIn2026": "Supervising rural health, periodic health checkups of student hostel residents, managing emergency 108/104 ambulances, fever clinic protocols."
+  },
+  {
+    "id": "OFF-055",
+    "name": "Sri S. Ramachandra Rao, Sub-Inspector",
+    "designation": "Station House Officer (SHO / Police)",
+    "level": "Mandalam",
+    "mandal": "Hukumpeta",
+    "department": "Police & Law Enforcement",
+    "jurisdiction": "Hukumpeta Police Station Jurisdiction",
+    "officeLocation": "Hukumpeta Police Station",
+    "phone": "+91 94407 96105",
+    "mobile": "+91 94407 96105",
+    "email": "sho-hukumpeta@appolice.gov.in",
+    "workIn2026": "Law & order, student transit safety on ghat roads, school campus protection, curbing illicit activities, community youth sports initiatives."
+  },
+  {
+    "id": "OFF-056",
+    "name": "Sri K. Govinda Rao",
+    "designation": "Mandal Parishad Development Officer (MPDO)",
+    "level": "Mandalam",
+    "mandal": "Pedabayalu",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Pedabayalu Mandal Parishad",
+    "officeLocation": "MPDO Office, Pedabayalu Mandal HQ",
+    "phone": "+91 94909 57106",
+    "mobile": "+91 94909 57106",
+    "email": "mpdo-pedabayalu@ap.gov.in",
+    "workIn2026": "Administrative head of Mandal Parishad, monitoring all Grama Sachivalayams in Pedabayalu, execution of MGNREGS rural works, tribal village development plans."
+  },
+  {
+    "id": "OFF-057",
+    "name": "Sri P. Sriramulu",
+    "designation": "Tahsildar & Mandal Executive Magistrate",
+    "level": "Mandalam",
+    "mandal": "Pedabayalu",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Pedabayalu Mandal Revenue Area",
+    "officeLocation": "Tahsildar Office, Pedabayalu",
+    "phone": "+91 94910 61216",
+    "mobile": "+91 94910 61216",
+    "email": "tah-pedabayalu@ap.gov.in",
+    "workIn2026": "Mandal executive magisterial duties, strict 1/70 land alienation act protection, issuance of digital tribal caste & income certificates for students, RoFR title deeds."
+  },
+  {
+    "id": "OFF-058",
+    "name": "Sri M. Suri Babu",
+    "designation": "Mandal Educational Officer (MEO)",
+    "level": "Mandalam",
+    "mandal": "Pedabayalu",
+    "department": "Tribal Welfare & Education",
+    "jurisdiction": "All Schools & Educational Hubs in Pedabayalu Mandal",
+    "officeLocation": "MEO Office, Pedabayalu",
+    "phone": "+91 94409 05106",
+    "mobile": "+91 94409 05106",
+    "email": "meo-pedabayalu@ap.gov.in",
+    "workIn2026": "Monitoring school attendance across Pedabayalu, mid-day meal quality checks, teacher attendance, enforcing 75% attendance threshold for board exam eligibility."
+  },
+  {
+    "id": "OFF-059",
+    "name": "Sri T. Appala Swamy",
+    "designation": "Assistant Tribal Welfare Officer (ATWO)",
+    "level": "Mandalam",
+    "mandal": "Pedabayalu",
+    "department": "Tribal Welfare & Education",
+    "jurisdiction": "Tribal Hostels & Ashram Schools, Pedabayalu Mandal",
+    "officeLocation": "ATWO Office, Pedabayalu",
+    "phone": "+91 94909 57026",
+    "mobile": "+91 94909 57026",
+    "email": "atwo-pedabayalu@ap.gov.in",
+    "workIn2026": "Welfare management for tribal residential institutions, mess inspections, sanctioning student scholarship grants, and resolving hostel admission issues."
+  },
+  {
+    "id": "OFF-060",
+    "name": "Dr. B. Rohini, MBBS",
+    "designation": "Medical Officer",
+    "level": "Mandalam",
+    "mandal": "Pedabayalu",
+    "department": "Health & Medical",
+    "jurisdiction": "Pedabayalu Primary Health Centre, Pedabayalu Mandal",
+    "officeLocation": "Pedabayalu Primary Health Centre",
+    "phone": "+91 94408 14106",
+    "mobile": "+91 94408 14106",
+    "email": "mo-pedabayalu@ap.gov.in",
+    "workIn2026": "Supervising rural health, periodic health checkups of student hostel residents, managing emergency 108/104 ambulances, fever clinic protocols."
+  },
+  {
+    "id": "OFF-061",
+    "name": "Sri D. Trinadha, Sub-Inspector",
+    "designation": "Station House Officer (SHO / Police)",
+    "level": "Mandalam",
+    "mandal": "Pedabayalu",
+    "department": "Police & Law Enforcement",
+    "jurisdiction": "Pedabayalu Police Station Jurisdiction",
+    "officeLocation": "Pedabayalu Police Station",
+    "phone": "+91 94407 96106",
+    "mobile": "+91 94407 96106",
+    "email": "sho-pedabayalu@appolice.gov.in",
+    "workIn2026": "Law & order, student transit safety on ghat roads, school campus protection, curbing illicit activities, community youth sports initiatives."
+  },
+  {
+    "id": "OFF-062",
+    "name": "Sri S. Appala Naidu",
+    "designation": "Mandal Parishad Development Officer (MPDO)",
+    "level": "Mandalam",
+    "mandal": "Munchingiputtu",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Munchingiputtu Mandal Parishad",
+    "officeLocation": "MPDO Office, Munchingiputtu Mandal HQ",
+    "phone": "+91 94909 57107",
+    "mobile": "+91 94909 57107",
+    "email": "mpdo-munchingiputtu@ap.gov.in",
+    "workIn2026": "Administrative head of Mandal Parishad, monitoring all Grama Sachivalayams in Munchingiputtu, execution of MGNREGS rural works, tribal village development plans."
+  },
+  {
+    "id": "OFF-063",
+    "name": "Sri M. Somulu",
+    "designation": "Tahsildar & Mandal Executive Magistrate",
+    "level": "Mandalam",
+    "mandal": "Munchingiputtu",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Munchingiputtu Mandal Revenue Area",
+    "officeLocation": "Tahsildar Office, Munchingiputtu",
+    "phone": "+91 94910 61217",
+    "mobile": "+91 94910 61217",
+    "email": "tah-munchingiputtu@ap.gov.in",
+    "workIn2026": "Mandal executive magisterial duties, strict 1/70 land alienation act protection, issuance of digital tribal caste & income certificates for students, RoFR title deeds."
+  },
+  {
+    "id": "OFF-064",
+    "name": "Sri K. Lakshman Rao",
+    "designation": "Mandal Educational Officer (MEO)",
+    "level": "Mandalam",
+    "mandal": "Munchingiputtu",
+    "department": "Tribal Welfare & Education",
+    "jurisdiction": "All Schools & Educational Hubs in Munchingiputtu Mandal",
+    "officeLocation": "MEO Office, Munchingiputtu",
+    "phone": "+91 94409 05107",
+    "mobile": "+91 94409 05107",
+    "email": "meo-munchingiputtu@ap.gov.in",
+    "workIn2026": "Monitoring school attendance across Munchingiputtu, mid-day meal quality checks, teacher attendance, enforcing 75% attendance threshold for board exam eligibility."
+  },
+  {
+    "id": "OFF-065",
+    "name": "Sri P. Dharma Rao",
+    "designation": "Assistant Tribal Welfare Officer (ATWO)",
+    "level": "Mandalam",
+    "mandal": "Munchingiputtu",
+    "department": "Tribal Welfare & Education",
+    "jurisdiction": "Tribal Hostels & Ashram Schools, Munchingiputtu Mandal",
+    "officeLocation": "ATWO Office, Munchingiputtu",
+    "phone": "+91 94909 57027",
+    "mobile": "+91 94909 57027",
+    "email": "atwo-munchingiputtu@ap.gov.in",
+    "workIn2026": "Welfare management for tribal residential institutions, mess inspections, sanctioning student scholarship grants, and resolving hostel admission issues."
+  },
+  {
+    "id": "OFF-066",
+    "name": "Dr. S. Karthik, MBBS",
+    "designation": "Medical Officer",
+    "level": "Mandalam",
+    "mandal": "Munchingiputtu",
+    "department": "Health & Medical",
+    "jurisdiction": "Munchingiputtu Community Health Centre, Munchingiputtu Mandal",
+    "officeLocation": "Munchingiputtu Community Health Centre",
+    "phone": "+91 94408 14107",
+    "mobile": "+91 94408 14107",
+    "email": "mo-munchingiputtu@ap.gov.in",
+    "workIn2026": "Supervising rural health, periodic health checkups of student hostel residents, managing emergency 108/104 ambulances, fever clinic protocols."
+  },
+  {
+    "id": "OFF-067",
+    "name": "Sri K. Demudu, Sub-Inspector",
+    "designation": "Station House Officer (SHO / Police)",
+    "level": "Mandalam",
+    "mandal": "Munchingiputtu",
+    "department": "Police & Law Enforcement",
+    "jurisdiction": "Munchingiputtu Police Station Jurisdiction",
+    "officeLocation": "Munchingiputtu Police Station",
+    "phone": "+91 94407 96107",
+    "mobile": "+91 94407 96107",
+    "email": "sho-munchingiputtu@appolice.gov.in",
+    "workIn2026": "Law & order, student transit safety on ghat roads, school campus protection, curbing illicit activities, community youth sports initiatives."
+  },
+  {
+    "id": "OFF-068",
+    "name": "Sri T. Jagannadha Rao",
+    "designation": "Mandal Parishad Development Officer (MPDO)",
+    "level": "Mandalam",
+    "mandal": "G. Madugula",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "G. Madugula Mandal Parishad",
+    "officeLocation": "MPDO Office, G. Madugula Mandal HQ",
+    "phone": "+91 94909 57108",
+    "mobile": "+91 94909 57108",
+    "email": "mpdo-gmadugula@ap.gov.in",
+    "workIn2026": "Administrative head of Mandal Parishad, monitoring all Grama Sachivalayams in G. Madugula, execution of MGNREGS rural works, tribal village development plans."
+  },
+  {
+    "id": "OFF-069",
+    "name": "Sri G. Venkata Rao",
+    "designation": "Tahsildar & Mandal Executive Magistrate",
+    "level": "Mandalam",
+    "mandal": "G. Madugula",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "G. Madugula Mandal Revenue Area",
+    "officeLocation": "Tahsildar Office, G. Madugula",
+    "phone": "+91 94910 61218",
+    "mobile": "+91 94910 61218",
+    "email": "tah-gmadugula@ap.gov.in",
+    "workIn2026": "Mandal executive magisterial duties, strict 1/70 land alienation act protection, issuance of digital tribal caste & income certificates for students, RoFR title deeds."
+  },
+  {
+    "id": "OFF-070",
+    "name": "Sri B. Sanyasirao",
+    "designation": "Mandal Educational Officer (MEO)",
+    "level": "Mandalam",
+    "mandal": "G. Madugula",
+    "department": "Tribal Welfare & Education",
+    "jurisdiction": "All Schools & Educational Hubs in G. Madugula Mandal",
+    "officeLocation": "MEO Office, G. Madugula",
+    "phone": "+91 94409 05108",
+    "mobile": "+91 94409 05108",
+    "email": "meo-gmadugula@ap.gov.in",
+    "workIn2026": "Monitoring school attendance across G. Madugula, mid-day meal quality checks, teacher attendance, enforcing 75% attendance threshold for board exam eligibility."
+  },
+  {
+    "id": "OFF-071",
+    "name": "Sri M. Appala Naidu",
+    "designation": "Assistant Tribal Welfare Officer (ATWO)",
+    "level": "Mandalam",
+    "mandal": "G. Madugula",
+    "department": "Tribal Welfare & Education",
+    "jurisdiction": "Tribal Hostels & Ashram Schools, G. Madugula Mandal",
+    "officeLocation": "ATWO Office, G. Madugula",
+    "phone": "+91 94909 57028",
+    "mobile": "+91 94909 57028",
+    "email": "atwo-gmadugula@ap.gov.in",
+    "workIn2026": "Welfare management for tribal residential institutions, mess inspections, sanctioning student scholarship grants, and resolving hostel admission issues."
+  },
+  {
+    "id": "OFF-072",
+    "name": "Dr. P. Haritha, MBBS",
+    "designation": "Medical Officer",
+    "level": "Mandalam",
+    "mandal": "G. Madugula",
+    "department": "Health & Medical",
+    "jurisdiction": "G. Madugula Community Health Centre, G. Madugula Mandal",
+    "officeLocation": "G. Madugula Community Health Centre",
+    "phone": "+91 94408 14108",
+    "mobile": "+91 94408 14108",
+    "email": "mo-gmadugula@ap.gov.in",
+    "workIn2026": "Supervising rural health, periodic health checkups of student hostel residents, managing emergency 108/104 ambulances, fever clinic protocols."
+  },
+  {
+    "id": "OFF-073",
+    "name": "Sri Ch. Suresh, Sub-Inspector",
+    "designation": "Station House Officer (SHO / Police)",
+    "level": "Mandalam",
+    "mandal": "G. Madugula",
+    "department": "Police & Law Enforcement",
+    "jurisdiction": "G. Madugula Police Station Jurisdiction",
+    "officeLocation": "G. Madugula Police Station",
+    "phone": "+91 94407 96108",
+    "mobile": "+91 94407 96108",
+    "email": "sho-gmadugula@appolice.gov.in",
+    "workIn2026": "Law & order, student transit safety on ghat roads, school campus protection, curbing illicit activities, community youth sports initiatives."
+  },
+  {
+    "id": "OFF-074",
+    "name": "Sri D. Satyanarayana",
+    "designation": "Mandal Parishad Development Officer (MPDO)",
+    "level": "Mandalam",
+    "mandal": "Chintapalli",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Chintapalli Mandal Parishad",
+    "officeLocation": "MPDO Office, Chintapalli Mandal HQ",
+    "phone": "+91 94909 57109",
+    "mobile": "+91 94909 57109",
+    "email": "mpdo-chintapalli@ap.gov.in",
+    "workIn2026": "Administrative head of Mandal Parishad, monitoring all Grama Sachivalayams in Chintapalli, execution of MGNREGS rural works, tribal village development plans."
+  },
+  {
+    "id": "OFF-075",
+    "name": "Sri S. Sanyasi Rao",
+    "designation": "Tahsildar & Mandal Executive Magistrate",
+    "level": "Mandalam",
+    "mandal": "Chintapalli",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Chintapalli Mandal Revenue Area",
+    "officeLocation": "Tahsildar Office, Chintapalli",
+    "phone": "+91 94910 61219",
+    "mobile": "+91 94910 61219",
+    "email": "tah-chintapalli@ap.gov.in",
+    "workIn2026": "Mandal executive magisterial duties, strict 1/70 land alienation act protection, issuance of digital tribal caste & income certificates for students, RoFR title deeds."
+  },
+  {
+    "id": "OFF-076",
+    "name": "Sri K. Venkata Subba Rao",
+    "designation": "Mandal Educational Officer (MEO)",
+    "level": "Mandalam",
+    "mandal": "Chintapalli",
+    "department": "Tribal Welfare & Education",
+    "jurisdiction": "All Schools & Educational Hubs in Chintapalli Mandal",
+    "officeLocation": "MEO Office, Chintapalli",
+    "phone": "+91 94409 05109",
+    "mobile": "+91 94409 05109",
+    "email": "meo-chintapalli@ap.gov.in",
+    "workIn2026": "Monitoring school attendance across Chintapalli, mid-day meal quality checks, teacher attendance, enforcing 75% attendance threshold for board exam eligibility."
+  },
+  {
+    "id": "OFF-077",
+    "name": "Sri B. Anand Kumar",
+    "designation": "Assistant Tribal Welfare Officer (ATWO)",
+    "level": "Mandalam",
+    "mandal": "Chintapalli",
+    "department": "Tribal Welfare & Education",
+    "jurisdiction": "Tribal Hostels & Ashram Schools, Chintapalli Mandal",
+    "officeLocation": "ATWO Office, Chintapalli",
+    "phone": "+91 94909 57029",
+    "mobile": "+91 94909 57029",
+    "email": "atwo-chintapalli@ap.gov.in",
+    "workIn2026": "Welfare management for tribal residential institutions, mess inspections, sanctioning student scholarship grants, and resolving hostel admission issues."
+  },
+  {
+    "id": "OFF-078",
+    "name": "Dr. M. Sandhya, MBBS, MD",
+    "designation": "Medical Officer",
+    "level": "Mandalam",
+    "mandal": "Chintapalli",
+    "department": "Health & Medical",
+    "jurisdiction": "Chintapalli 100-Bed Area Hospital, Chintapalli Mandal",
+    "officeLocation": "Chintapalli 100-Bed Area Hospital",
+    "phone": "+91 94408 14109",
+    "mobile": "+91 94408 14109",
+    "email": "mo-chintapalli@ap.gov.in",
+    "workIn2026": "Supervising rural health, periodic health checkups of student hostel residents, managing emergency 108/104 ambulances, fever clinic protocols."
+  },
+  {
+    "id": "OFF-079",
+    "name": "Sri G. Mahesh, Circle Inspector",
+    "designation": "Station House Officer (SHO / Police)",
+    "level": "Mandalam",
+    "mandal": "Chintapalli",
+    "department": "Police & Law Enforcement",
+    "jurisdiction": "Chintapalli Police Station Jurisdiction",
+    "officeLocation": "Chintapalli Police Station",
+    "phone": "+91 94407 96109",
+    "mobile": "+91 94407 96109",
+    "email": "sho-chintapalli@appolice.gov.in",
+    "workIn2026": "Law & order, student transit safety on ghat roads, school campus protection, curbing illicit activities, community youth sports initiatives."
+  },
+  {
+    "id": "OFF-080",
+    "name": "Sri P. Nageswara Rao",
+    "designation": "Mandal Parishad Development Officer (MPDO)",
+    "level": "Mandalam",
+    "mandal": "G.K. Veedhi",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "G.K. Veedhi Mandal Parishad",
+    "officeLocation": "MPDO Office, G.K. Veedhi Mandal HQ",
+    "phone": "+91 94909 57110",
+    "mobile": "+91 94909 57110",
+    "email": "mpdo-gkveedhi@ap.gov.in",
+    "workIn2026": "Administrative head of Mandal Parishad, monitoring all Grama Sachivalayams in G.K. Veedhi, execution of MGNREGS rural works, tribal village development plans."
+  },
+  {
+    "id": "OFF-081",
+    "name": "Sri K. Appala Naidu",
+    "designation": "Tahsildar & Mandal Executive Magistrate",
+    "level": "Mandalam",
+    "mandal": "G.K. Veedhi",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "G.K. Veedhi Mandal Revenue Area",
+    "officeLocation": "Tahsildar Office, G.K. Veedhi",
+    "phone": "+91 94910 61220",
+    "mobile": "+91 94910 61220",
+    "email": "tah-gkveedhi@ap.gov.in",
+    "workIn2026": "Mandal executive magisterial duties, strict 1/70 land alienation act protection, issuance of digital tribal caste & income certificates for students, RoFR title deeds."
+  },
+  {
+    "id": "OFF-082",
+    "name": "Sri M. Surya Prakash",
+    "designation": "Mandal Educational Officer (MEO)",
+    "level": "Mandalam",
+    "mandal": "G.K. Veedhi",
+    "department": "Tribal Welfare & Education",
+    "jurisdiction": "All Schools & Educational Hubs in G.K. Veedhi Mandal",
+    "officeLocation": "MEO Office, G.K. Veedhi",
+    "phone": "+91 94409 05110",
+    "mobile": "+91 94409 05110",
+    "email": "meo-gkveedhi@ap.gov.in",
+    "workIn2026": "Monitoring school attendance across G.K. Veedhi, mid-day meal quality checks, teacher attendance, enforcing 75% attendance threshold for board exam eligibility."
+  },
+  {
+    "id": "OFF-083",
+    "name": "Sri B. Venkatesh",
+    "designation": "Assistant Tribal Welfare Officer (ATWO)",
+    "level": "Mandalam",
+    "mandal": "G.K. Veedhi",
+    "department": "Tribal Welfare & Education",
+    "jurisdiction": "Tribal Hostels & Ashram Schools, G.K. Veedhi Mandal",
+    "officeLocation": "ATWO Office, G.K. Veedhi",
+    "phone": "+91 94909 57030",
+    "mobile": "+91 94909 57030",
+    "email": "atwo-gkveedhi@ap.gov.in",
+    "workIn2026": "Welfare management for tribal residential institutions, mess inspections, sanctioning student scholarship grants, and resolving hostel admission issues."
+  },
+  {
+    "id": "OFF-084",
+    "name": "Dr. K. Anudeep, MBBS",
+    "designation": "Medical Officer",
+    "level": "Mandalam",
+    "mandal": "G.K. Veedhi",
+    "department": "Health & Medical",
+    "jurisdiction": "G.K. Veedhi Primary Health Centre, G.K. Veedhi Mandal",
+    "officeLocation": "G.K. Veedhi Primary Health Centre",
+    "phone": "+91 94408 14110",
+    "mobile": "+91 94408 14110",
+    "email": "mo-gkveedhi@ap.gov.in",
+    "workIn2026": "Supervising rural health, periodic health checkups of student hostel residents, managing emergency 108/104 ambulances, fever clinic protocols."
+  },
+  {
+    "id": "OFF-085",
+    "name": "Sri P. Sanyasi Rao, Sub-Inspector",
+    "designation": "Station House Officer (SHO / Police)",
+    "level": "Mandalam",
+    "mandal": "G.K. Veedhi",
+    "department": "Police & Law Enforcement",
+    "jurisdiction": "G.K. Veedhi Police Station Jurisdiction",
+    "officeLocation": "G.K. Veedhi Police Station",
+    "phone": "+91 94407 96110",
+    "mobile": "+91 94407 96110",
+    "email": "sho-gkveedhi@appolice.gov.in",
+    "workIn2026": "Law & order, student transit safety on ghat roads, school campus protection, curbing illicit activities, community youth sports initiatives."
+  },
+  {
+    "id": "OFF-086",
+    "name": "Sri M. Appalaraju",
+    "designation": "Mandal Parishad Development Officer (MPDO)",
+    "level": "Mandalam",
+    "mandal": "Koyyuru",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Koyyuru Mandal Parishad",
+    "officeLocation": "MPDO Office, Koyyuru Mandal HQ",
+    "phone": "+91 94909 57111",
+    "mobile": "+91 94909 57111",
+    "email": "mpdo-koyyuru@ap.gov.in",
+    "workIn2026": "Administrative head of Mandal Parishad, monitoring all Grama Sachivalayams in Koyyuru, execution of MGNREGS rural works, tribal village development plans."
+  },
+  {
+    "id": "OFF-087",
+    "name": "Sri K. Sanyasirao",
+    "designation": "Tahsildar & Mandal Executive Magistrate",
+    "level": "Mandalam",
+    "mandal": "Koyyuru",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Koyyuru Mandal Revenue Area",
+    "officeLocation": "Tahsildar Office, Koyyuru",
+    "phone": "+91 94910 61221",
+    "mobile": "+91 94910 61221",
+    "email": "tah-koyyuru@ap.gov.in",
+    "workIn2026": "Mandal executive magisterial duties, strict 1/70 land alienation act protection, issuance of digital tribal caste & income certificates for students, RoFR title deeds."
+  },
+  {
+    "id": "OFF-088",
+    "name": "Sri D. Someswara Rao",
+    "designation": "Mandal Educational Officer (MEO)",
+    "level": "Mandalam",
+    "mandal": "Koyyuru",
+    "department": "Tribal Welfare & Education",
+    "jurisdiction": "All Schools & Educational Hubs in Koyyuru Mandal",
+    "officeLocation": "MEO Office, Koyyuru",
+    "phone": "+91 94409 05111",
+    "mobile": "+91 94409 05111",
+    "email": "meo-koyyuru@ap.gov.in",
+    "workIn2026": "Monitoring school attendance across Koyyuru, mid-day meal quality checks, teacher attendance, enforcing 75% attendance threshold for board exam eligibility."
+  },
+  {
+    "id": "OFF-089",
+    "name": "Sri G. Rambabu",
+    "designation": "Assistant Tribal Welfare Officer (ATWO)",
+    "level": "Mandalam",
+    "mandal": "Koyyuru",
+    "department": "Tribal Welfare & Education",
+    "jurisdiction": "Tribal Hostels & Ashram Schools, Koyyuru Mandal",
+    "officeLocation": "ATWO Office, Koyyuru",
+    "phone": "+91 94909 57031",
+    "mobile": "+91 94909 57031",
+    "email": "atwo-koyyuru@ap.gov.in",
+    "workIn2026": "Welfare management for tribal residential institutions, mess inspections, sanctioning student scholarship grants, and resolving hostel admission issues."
+  },
+  {
+    "id": "OFF-090",
+    "name": "Dr. T. Praveen, MBBS",
+    "designation": "Medical Officer",
+    "level": "Mandalam",
+    "mandal": "Koyyuru",
+    "department": "Health & Medical",
+    "jurisdiction": "Koyyuru Primary Health Centre, Koyyuru Mandal",
+    "officeLocation": "Koyyuru Primary Health Centre",
+    "phone": "+91 94408 14111",
+    "mobile": "+91 94408 14111",
+    "email": "mo-koyyuru@ap.gov.in",
+    "workIn2026": "Supervising rural health, periodic health checkups of student hostel residents, managing emergency 108/104 ambulances, fever clinic protocols."
+  },
+  {
+    "id": "OFF-091",
+    "name": "Sri K. Govinda Rao, Sub-Inspector",
+    "designation": "Station House Officer (SHO / Police)",
+    "level": "Mandalam",
+    "mandal": "Koyyuru",
+    "department": "Police & Law Enforcement",
+    "jurisdiction": "Koyyuru Police Station Jurisdiction",
+    "officeLocation": "Koyyuru Police Station",
+    "phone": "+91 94407 96111",
+    "mobile": "+91 94407 96111",
+    "email": "sho-koyyuru@appolice.gov.in",
+    "workIn2026": "Law & order, student transit safety on ghat roads, school campus protection, curbing illicit activities, community youth sports initiatives."
+  },
+  {
+    "id": "OFF-092",
+    "name": "Sri G. Rambabu",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Paderu",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Paderu Central Sachivalayam (Mapped Villages: Paderu, Modapalli, Kinthada...)",
+    "officeLocation": "Paderu Central Sachivalayam Secretariat Building, Paderu",
+    "phone": "+91 94909 57201",
+    "mobile": "+91 94909 57201",
+    "email": "wed-paderucentral@ap.gov.in",
+    "workIn2026": "Biometric attendance verification, student hostel admissions, scholarship tracking for degree and polytechnic students. Headquarter: Paderu, covering 7 tribal habitations."
+  },
+  {
+    "id": "OFF-093",
+    "name": "Smt. K. Bhavani",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Paderu",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Paderu Central Sachivalayam Grama Panchayat",
+    "officeLocation": "Paderu Central Sachivalayam Secretariat, Paderu",
+    "phone": "+91 94909 57202",
+    "mobile": "+91 94909 57202",
+    "email": "ps-gs-pad-01@ap.gov.in",
+    "workIn2026": "Urban-fringe Grama Panchayat sanitation, water supply, streetlight maintenance, issuing residence/income certificates. Serving population of 6,850 across 7 villages."
+  },
+  {
+    "id": "OFF-094",
+    "name": "Sri P. Sanyasi Rao",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Paderu",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Paderu Central Sachivalayam Revenue Cluster",
+    "officeLocation": "Paderu Central Sachivalayam Secretariat, Paderu",
+    "phone": "+91 94909 57203",
+    "mobile": "+91 94909 57203",
+    "email": "vro-gs-pad-01@ap.gov.in",
+    "workIn2026": "Revenue records, 1/70 Act land verification, RoFR tribal pattas mutation."
+  },
+  {
+    "id": "OFF-095",
+    "name": "Sri M. Naresh Kumar",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Paderu",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Minumuluru Grama Sachivalayam (Mapped Villages: Minumuluru, Dokuluru, Gompam...)",
+    "officeLocation": "Minumuluru Grama Sachivalayam Secretariat Building, Minumuluru",
+    "phone": "+91 94909 57211",
+    "mobile": "+91 94909 57211",
+    "email": "wed-minumuluru@ap.gov.in",
+    "workIn2026": "Pre-matric & post-matric scholarship tracking, monitoring daily biometric attendance at Minumuluru Tribal Welfare School. Headquarter: Minumuluru, covering 7 tribal habitations."
+  },
+  {
+    "id": "OFF-096",
+    "name": "Sri D. Satyanarayana",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Paderu",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Minumuluru Grama Sachivalayam Grama Panchayat",
+    "officeLocation": "Minumuluru Grama Sachivalayam Secretariat, Minumuluru",
+    "phone": "+91 94909 57212",
+    "mobile": "+91 94909 57212",
+    "email": "ps-gs-pad-02@ap.gov.in",
+    "workIn2026": "Panchayat civic works, rural connectivity, gravity water supply execution. Serving population of 4,120 across 7 villages."
+  },
+  {
+    "id": "OFF-097",
+    "name": "Sri K. Appala Naidu",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Paderu",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Minumuluru Grama Sachivalayam Revenue Cluster",
+    "officeLocation": "Minumuluru Grama Sachivalayam Secretariat, Minumuluru",
+    "phone": "+91 94909 57213",
+    "mobile": "+91 94909 57213",
+    "email": "vro-gs-pad-02@ap.gov.in",
+    "workIn2026": "Land boundary surveys, forest clearance verification, issuing caste/community certificates."
+  },
+  {
+    "id": "OFF-098",
+    "name": "Kum. P. Anuradha",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Paderu",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Talasingi Grama Sachivalayam (Mapped Villages: Talasingi, Dallapalle, Koraputtu...)",
+    "officeLocation": "Talasingi Grama Sachivalayam Secretariat Building, Talasingi",
+    "phone": "+91 94909 57221",
+    "mobile": "+91 94909 57221",
+    "email": "wed-talasingi@ap.gov.in",
+    "workIn2026": "Hostel admissions verification, Vidya Deevena fee reimbursement paperwork, attendance audits. Headquarter: Talasingi, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-099",
+    "name": "Sri V. Govinda Rao",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Paderu",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Talasingi Grama Sachivalayam Grama Panchayat",
+    "officeLocation": "Talasingi Grama Sachivalayam Secretariat, Talasingi",
+    "phone": "+91 94909 57222",
+    "mobile": "+91 94909 57222",
+    "email": "ps-gs-pad-03@ap.gov.in",
+    "workIn2026": "Jal Jeevan Mission drinking water taps, village cleanliness, solid waste collection. Serving population of 3,750 across 6 villages."
+  },
+  {
+    "id": "OFF-100",
+    "name": "Sri B. Venkata Rao",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Paderu",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Talasingi Grama Sachivalayam Revenue Cluster",
+    "officeLocation": "Talasingi Grama Sachivalayam Secretariat, Talasingi",
+    "phone": "+91 94909 57223",
+    "mobile": "+91 94909 57223",
+    "email": "vro-gs-pad-03@ap.gov.in",
+    "workIn2026": "Land title validation under 5th Schedule, protection of tribal holdings against non-tribal transfer."
+  },
+  {
+    "id": "OFF-101",
+    "name": "Sri K. Simhachalam",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Paderu",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Sukuru Grama Sachivalayam (Mapped Villages: Sukuru, Kothavuru, Cheruvuveedhi...)",
+    "officeLocation": "Sukuru Grama Sachivalayam Secretariat Building, Sukuru",
+    "phone": "+91 94909 57231",
+    "mobile": "+91 94909 57231",
+    "email": "wed-sukuru@ap.gov.in",
+    "workIn2026": "Student welfare grants, Vasathi Deevena lodging claims verification, out-of-school student identification. Headquarter: Sukuru, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-102",
+    "name": "Sri G. Apparao",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Paderu",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Sukuru Grama Sachivalayam Grama Panchayat",
+    "officeLocation": "Sukuru Grama Sachivalayam Secretariat, Sukuru",
+    "phone": "+91 94909 57232",
+    "mobile": "+91 94909 57232",
+    "email": "ps-gs-pad-04@ap.gov.in",
+    "workIn2026": "Gram Panchayat administration, drainage maintenance, solar light repairs. Serving population of 3,280 across 6 villages."
+  },
+  {
+    "id": "OFF-103",
+    "name": "Sri T. Jagannadham",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Paderu",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Sukuru Grama Sachivalayam Revenue Cluster",
+    "officeLocation": "Sukuru Grama Sachivalayam Secretariat, Sukuru",
+    "phone": "+91 94909 57233",
+    "mobile": "+91 94909 57233",
+    "email": "vro-gs-pad-04@ap.gov.in",
+    "workIn2026": "Adangal revenue entries, RoFR boundary demarcation, agricultural certificates."
+  },
+  {
+    "id": "OFF-104",
+    "name": "Sri L. Prasad",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Paderu",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Vanabhasingi Grama Sachivalayam (Mapped Villages: Vanabhasingi, Chinamuluru, Boddaputtu...)",
+    "officeLocation": "Vanabhasingi Grama Sachivalayam Secretariat Building, Vanabhasingi",
+    "phone": "+91 94909 57241",
+    "mobile": "+91 94909 57241",
+    "email": "wed-vanabhasingi@ap.gov.in",
+    "workIn2026": "Hostel student attendance monitoring, transport allowance disbursement, academic support. Headquarter: Vanabhasingi, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-105",
+    "name": "Sri S. Ramana",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Paderu",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Vanabhasingi Grama Sachivalayam Grama Panchayat",
+    "officeLocation": "Vanabhasingi Grama Sachivalayam Secretariat, Vanabhasingi",
+    "phone": "+91 94909 57242",
+    "mobile": "+91 94909 57242",
+    "email": "ps-gs-pad-05@ap.gov.in",
+    "workIn2026": "Village development works, NREGS coordination, civic sanitation. Serving population of 2,980 across 6 villages."
+  },
+  {
+    "id": "OFF-106",
+    "name": "Sri M. Krishnamurthy",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Paderu",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Vanabhasingi Grama Sachivalayam Revenue Cluster",
+    "officeLocation": "Vanabhasingi Grama Sachivalayam Secretariat, Vanabhasingi",
+    "phone": "+91 94909 57243",
+    "mobile": "+91 94909 57243",
+    "email": "vro-gs-pad-05@ap.gov.in",
+    "workIn2026": "Tribal land records verification, patta distribution follow-ups."
+  },
+  {
+    "id": "OFF-107",
+    "name": "Sri P. Somasekhar",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Araku Valley",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Araku Central Sachivalayam (Mapped Villages: Araku, Ravvalaguda, Gandhinagar...)",
+    "officeLocation": "Araku Central Sachivalayam Secretariat Building, Araku",
+    "phone": "+91 94909 57251",
+    "mobile": "+91 94909 57251",
+    "email": "wed-aralucentral@ap.gov.in",
+    "workIn2026": "Tribal Welfare Ashram school biometrics, Jagananna Vidya Deevena scholarship verification, hostel warden liaison. Headquarter: Araku, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-108",
+    "name": "Sri K. Venkataramana",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Araku Valley",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Araku Central Sachivalayam Grama Panchayat",
+    "officeLocation": "Araku Central Sachivalayam Secretariat, Araku",
+    "phone": "+91 94909 57252",
+    "mobile": "+91 94909 57252",
+    "email": "ps-gs-ark-01@ap.gov.in",
+    "workIn2026": "Tourist zone civic amenities, waste management, municipal-standard water supply. Serving population of 7,400 across 6 villages."
+  },
+  {
+    "id": "OFF-109",
+    "name": "Sri Ch. Prasad",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Araku Valley",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Araku Central Sachivalayam Revenue Cluster",
+    "officeLocation": "Araku Central Sachivalayam Secretariat, Araku",
+    "phone": "+91 94909 57253",
+    "mobile": "+91 94909 57253",
+    "email": "vro-gs-ark-01@ap.gov.in",
+    "workIn2026": "Revenue certifications, Land Transfer Regulation (LTR 1/70) vigilance, commercial lease audits."
+  },
+  {
+    "id": "OFF-110",
+    "name": "Sri D. Suresh Babu",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Araku Valley",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Sunkarametta Grama Sachivalayam (Mapped Villages: Sunkarametta, Guntaseema, Tholam...)",
+    "officeLocation": "Sunkarametta Grama Sachivalayam Secretariat Building, Sunkarametta",
+    "phone": "+91 94909 57261",
+    "mobile": "+91 94909 57261",
+    "email": "wed-sunkarametta@ap.gov.in",
+    "workIn2026": "High school attendance supervision, monitoring mid-day meal quality, tribal student transport aid. Headquarter: Sunkarametta, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-111",
+    "name": "Sri B. Trinadha Rao",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Araku Valley",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Sunkarametta Grama Sachivalayam Grama Panchayat",
+    "officeLocation": "Sunkarametta Grama Sachivalayam Secretariat, Sunkarametta",
+    "phone": "+91 94909 57262",
+    "mobile": "+91 94909 57262",
+    "email": "ps-gs-ark-02@ap.gov.in",
+    "workIn2026": "Ghat road hamlet water distribution, streetlight repairs, sanitation drives. Serving population of 3,650 across 6 villages."
+  },
+  {
+    "id": "OFF-112",
+    "name": "Sri K. Demudu",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Araku Valley",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Sunkarametta Grama Sachivalayam Revenue Cluster",
+    "officeLocation": "Sunkarametta Grama Sachivalayam Secretariat, Sunkarametta",
+    "phone": "+91 94909 57263",
+    "mobile": "+91 94909 57263",
+    "email": "vro-gs-ark-02@ap.gov.in",
+    "workIn2026": "Agricultural land records, coffee plantation ownership checks, RoFR titles."
+  },
+  {
+    "id": "OFF-113",
+    "name": "Smt. M. Geetha",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Araku Valley",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Padmapuram Grama Sachivalayam (Mapped Villages: Padmapuram, Malaguda, Kothavalasa...)",
+    "officeLocation": "Padmapuram Grama Sachivalayam Secretariat Building, Padmapuram",
+    "phone": "+91 94909 57271",
+    "mobile": "+91 94909 57271",
+    "email": "wed-padmapuram@ap.gov.in",
+    "workIn2026": "Student scholarships verification, monitoring dropouts, biometric attendance synchronization. Headquarter: Padmapuram, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-114",
+    "name": "Sri V. Mohan Rao",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Araku Valley",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Padmapuram Grama Sachivalayam Grama Panchayat",
+    "officeLocation": "Padmapuram Grama Sachivalayam Secretariat, Padmapuram",
+    "phone": "+91 94909 57272",
+    "mobile": "+91 94909 57272",
+    "email": "ps-gs-ark-03@ap.gov.in",
+    "workIn2026": "Tourism zone eco-sanitation, garden vicinity civic amenities, drainage. Serving population of 4,150 across 6 villages."
+  },
+  {
+    "id": "OFF-115",
+    "name": "Sri J. Nageswara Rao",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Araku Valley",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Padmapuram Grama Sachivalayam Revenue Cluster",
+    "officeLocation": "Padmapuram Grama Sachivalayam Secretariat, Padmapuram",
+    "phone": "+91 94909 57273",
+    "mobile": "+91 94909 57273",
+    "email": "vro-gs-ark-03@ap.gov.in",
+    "workIn2026": "Panchayat revenue boundary records, issuing community and domicile certificates."
+  },
+  {
+    "id": "OFF-116",
+    "name": "Sri G. Srinivas",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Araku Valley",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Madagada Grama Sachivalayam (Mapped Villages: Madagada, Chittempadu, Golluru...)",
+    "officeLocation": "Madagada Grama Sachivalayam Secretariat Building, Madagada",
+    "phone": "+91 94909 57281",
+    "mobile": "+91 94909 57281",
+    "email": "wed-madagada@ap.gov.in",
+    "workIn2026": "Welfare scheme disbursement, tribal residential school attendance tracking, Vasathi Deevena. Headquarter: Madagada, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-117",
+    "name": "Sri S. Appalaraju",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Araku Valley",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Madagada Grama Sachivalayam Grama Panchayat",
+    "officeLocation": "Madagada Grama Sachivalayam Secretariat, Madagada",
+    "phone": "+91 94909 57282",
+    "mobile": "+91 94909 57282",
+    "email": "ps-gs-ark-04@ap.gov.in",
+    "workIn2026": "Water filter plant upkeep, CC road works, garbage disposal in agency hamlets. Serving population of 3,300 across 6 villages."
+  },
+  {
+    "id": "OFF-118",
+    "name": "Sri M. Ramarao",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Araku Valley",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Madagada Grama Sachivalayam Revenue Cluster",
+    "officeLocation": "Madagada Grama Sachivalayam Secretariat, Madagada",
+    "phone": "+91 94909 57283",
+    "mobile": "+91 94909 57283",
+    "email": "vro-gs-ark-04@ap.gov.in",
+    "workIn2026": "Survey of podu lands, revenue certifications, land disputes conciliation."
+  },
+  {
+    "id": "OFF-119",
+    "name": "Sri B. Rajesh Kumar",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Ananthagiri",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Borra Caves Grama Sachivalayam (Mapped Villages: Borra, Gupteswaram, Katiki Waterfalls...)",
+    "officeLocation": "Borra Caves Grama Sachivalayam Secretariat Building, Borra",
+    "phone": "+91 94909 57291",
+    "mobile": "+91 94909 57291",
+    "email": "wed-borracaves@ap.gov.in",
+    "workIn2026": "Hostel student attendance monitoring, welfare scholarship clearance, tribal education counseling. Headquarter: Borra, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-120",
+    "name": "Sri M. Appanna",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Ananthagiri",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Borra Caves Grama Sachivalayam Grama Panchayat",
+    "officeLocation": "Borra Caves Grama Sachivalayam Secretariat, Borra",
+    "phone": "+91 94909 57292",
+    "mobile": "+91 94909 57292",
+    "email": "ps-gs-ana-01@ap.gov.in",
+    "workIn2026": "Borra tourist zone sanitation, solid waste management, drinking water distribution. Serving population of 3,890 across 6 villages."
+  },
+  {
+    "id": "OFF-121",
+    "name": "Sri K. Somulu",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Ananthagiri",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Borra Caves Grama Sachivalayam Revenue Cluster",
+    "officeLocation": "Borra Caves Grama Sachivalayam Secretariat, Borra",
+    "phone": "+91 94909 57293",
+    "mobile": "+91 94909 57293",
+    "email": "vro-gs-ana-01@ap.gov.in",
+    "workIn2026": "Gosthani river basin revenue lands, 1/70 land regulations, RoFR certificates."
+  },
+  {
+    "id": "OFF-122",
+    "name": "Sri K. Venkata Ramana",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Ananthagiri",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Ananthagiri Central Sachivalayam (Mapped Villages: Ananthagiri, Gumma, Karriguda...)",
+    "officeLocation": "Ananthagiri Central Sachivalayam Secretariat Building, Ananthagiri",
+    "phone": "+91 94909 57301",
+    "mobile": "+91 94909 57301",
+    "email": "wed-ananthagiricentral@ap.gov.in",
+    "workIn2026": "Biometric attendance updates for Ananthagiri Govt Junior College, Jagananna Vidya Deevena approvals. Headquarter: Ananthagiri, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-123",
+    "name": "Sri C. Madhusudhan Rao",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Ananthagiri",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Ananthagiri Central Sachivalayam Grama Panchayat",
+    "officeLocation": "Ananthagiri Central Sachivalayam Secretariat, Ananthagiri",
+    "phone": "+91 94909 57302",
+    "mobile": "+91 94909 57302",
+    "email": "ps-gs-ana-02@ap.gov.in",
+    "workIn2026": "Grama Panchayat administration, drinking water supply, coffee plantation labor welfare. Serving population of 4,600 across 6 villages."
+  },
+  {
+    "id": "OFF-124",
+    "name": "Sri N. Govindarajulu",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Ananthagiri",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Ananthagiri Central Sachivalayam Revenue Cluster",
+    "officeLocation": "Ananthagiri Central Sachivalayam Secretariat, Ananthagiri",
+    "phone": "+91 94909 57303",
+    "mobile": "+91 94909 57303",
+    "email": "vro-gs-ana-02@ap.gov.in",
+    "workIn2026": "Land revenue collection, RoFR rights issuance, caste & income paperwork."
+  },
+  {
+    "id": "OFF-125",
+    "name": "Kum. R. Manjula",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Ananthagiri",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Tokuru Grama Sachivalayam (Mapped Villages: Tokuru, Pedabidda, Chinnabidda...)",
+    "officeLocation": "Tokuru Grama Sachivalayam Secretariat Building, Tokuru",
+    "phone": "+91 94909 57311",
+    "mobile": "+91 94909 57311",
+    "email": "wed-tokuru@ap.gov.in",
+    "workIn2026": "Primary school attendance monitoring, Vasathi Deevena lodgings verification. Headquarter: Tokuru, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-126",
+    "name": "Sri P. Bangarayya",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Ananthagiri",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Tokuru Grama Sachivalayam Grama Panchayat",
+    "officeLocation": "Tokuru Grama Sachivalayam Secretariat, Tokuru",
+    "phone": "+91 94909 57312",
+    "mobile": "+91 94909 57312",
+    "email": "ps-gs-ana-03@ap.gov.in",
+    "workIn2026": "Panchayat civic upkeep, solar lighting, rainwater conservation works. Serving population of 2,840 across 6 villages."
+  },
+  {
+    "id": "OFF-127",
+    "name": "Sri B. Jagannadham",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Ananthagiri",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Tokuru Grama Sachivalayam Revenue Cluster",
+    "officeLocation": "Tokuru Grama Sachivalayam Secretariat, Tokuru",
+    "phone": "+91 94909 57313",
+    "mobile": "+91 94909 57313",
+    "email": "vro-gs-ana-03@ap.gov.in",
+    "workIn2026": "Agency land boundary verification, protection of tribal ownership rights."
+  },
+  {
+    "id": "OFF-128",
+    "name": "Sri Ch. Nageswara Rao",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Dumbriguda",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Dumbriguda Central Sachivalayam (Mapped Villages: Dumbriguda, Chaparai, Sagulu...)",
+    "officeLocation": "Dumbriguda Central Sachivalayam Secretariat Building, Dumbriguda",
+    "phone": "+91 94909 57321",
+    "mobile": "+91 94909 57321",
+    "email": "wed-dumbrigudacentral@ap.gov.in",
+    "workIn2026": "Hostel admissions verification, biometric attendance reconciliation, Vidya Deevena tracking. Headquarter: Dumbriguda, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-129",
+    "name": "Sri S. Venkateswarlu",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Dumbriguda",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Dumbriguda Central Sachivalayam Grama Panchayat",
+    "officeLocation": "Dumbriguda Central Sachivalayam Secretariat, Dumbriguda",
+    "phone": "+91 94909 57322",
+    "mobile": "+91 94909 57322",
+    "email": "ps-gs-dum-01@ap.gov.in",
+    "workIn2026": "Chaparai tourist spot cleanliness, village drinking water, drainage maintenance. Serving population of 5,120 across 6 villages."
+  },
+  {
+    "id": "OFF-130",
+    "name": "Sri M. Ramu",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Dumbriguda",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Dumbriguda Central Sachivalayam Revenue Cluster",
+    "officeLocation": "Dumbriguda Central Sachivalayam Secretariat, Dumbriguda",
+    "phone": "+91 94909 57323",
+    "mobile": "+91 94909 57323",
+    "email": "vro-gs-dum-01@ap.gov.in",
+    "workIn2026": "Forest rights documentation, verifying tribal caste credentials for scholarship candidates."
+  },
+  {
+    "id": "OFF-131",
+    "name": "Sri T. Appala Swamy",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Dumbriguda",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Kinchumanda Grama Sachivalayam (Mapped Villages: Kinchumanda, Gasaba, Rangasila...)",
+    "officeLocation": "Kinchumanda Grama Sachivalayam Secretariat Building, Kinchumanda",
+    "phone": "+91 94909 57331",
+    "mobile": "+91 94909 57331",
+    "email": "wed-kinchumanda@ap.gov.in",
+    "workIn2026": "Student welfare grants, hostel biometric verification, mid-day meal quality audit. Headquarter: Kinchumanda, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-132",
+    "name": "Sri K. Gurunadham",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Dumbriguda",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Kinchumanda Grama Sachivalayam Grama Panchayat",
+    "officeLocation": "Kinchumanda Grama Sachivalayam Secretariat, Kinchumanda",
+    "phone": "+91 94909 57332",
+    "mobile": "+91 94909 57332",
+    "email": "ps-gs-dum-02@ap.gov.in",
+    "workIn2026": "Civic sanitation, Jal Jeevan Mission pipe connectivity, road repairs. Serving population of 3,410 across 6 villages."
+  },
+  {
+    "id": "OFF-133",
+    "name": "Sri P. Trinadha Rao",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Dumbriguda",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Kinchumanda Grama Sachivalayam Revenue Cluster",
+    "officeLocation": "Kinchumanda Grama Sachivalayam Secretariat, Kinchumanda",
+    "phone": "+91 94909 57333",
+    "mobile": "+91 94909 57333",
+    "email": "vro-gs-dum-02@ap.gov.in",
+    "workIn2026": "Agency adangal updates, RoFR title deeds distribution, 1/70 compliance."
+  },
+  {
+    "id": "OFF-134",
+    "name": "Smt. B. Swarna Latha",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Dumbriguda",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Kilagada Grama Sachivalayam (Mapped Villages: Kilagada, Gondivalasa, Pedapadmapuram...)",
+    "officeLocation": "Kilagada Grama Sachivalayam Secretariat Building, Kilagada",
+    "phone": "+91 94909 57341",
+    "mobile": "+91 94909 57341",
+    "email": "wed-kilagada@ap.gov.in",
+    "workIn2026": "Monitoring tribal student attendance at Girijan ashram high schools, scholarship approvals. Headquarter: Kilagada, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-135",
+    "name": "Sri N. Prabhakara Rao",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Dumbriguda",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Kilagada Grama Sachivalayam Grama Panchayat",
+    "officeLocation": "Kilagada Grama Sachivalayam Secretariat, Kilagada",
+    "phone": "+91 94909 57342",
+    "mobile": "+91 94909 57342",
+    "email": "ps-gs-dum-03@ap.gov.in",
+    "workIn2026": "Water reservoir maintenance, village hygiene, street lighting. Serving population of 2,950 across 6 villages."
+  },
+  {
+    "id": "OFF-136",
+    "name": "Sri D. Satyam",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Dumbriguda",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Kilagada Grama Sachivalayam Revenue Cluster",
+    "officeLocation": "Kilagada Grama Sachivalayam Secretariat, Kilagada",
+    "phone": "+91 94909 57343",
+    "mobile": "+91 94909 57343",
+    "email": "vro-gs-dum-03@ap.gov.in",
+    "workIn2026": "Tribal land records verification, issuance of nativity and integrated certificates."
+  },
+  {
+    "id": "OFF-137",
+    "name": "Sri M. Venkatesh",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Hukumpeta",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Hukumpeta Central Sachivalayam (Mapped Villages: Hukumpeta, Bakuru Road, Mattam...)",
+    "officeLocation": "Hukumpeta Central Sachivalayam Secretariat Building, Hukumpeta",
+    "phone": "+91 94909 57351",
+    "mobile": "+91 94909 57351",
+    "email": "wed-hukumpetacentral@ap.gov.in",
+    "workIn2026": "Hukumpeta Junior College & Ashram school attendance management, scholarship paperwork. Headquarter: Hukumpeta, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-138",
+    "name": "Sri P. Ramachandra Rao",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Hukumpeta",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Hukumpeta Central Sachivalayam Grama Panchayat",
+    "officeLocation": "Hukumpeta Central Sachivalayam Secretariat, Hukumpeta",
+    "phone": "+91 94909 57352",
+    "mobile": "+91 94909 57352",
+    "email": "ps-gs-huk-01@ap.gov.in",
+    "workIn2026": "Mandal HQ Gram Panchayat governance, drinking water management, sanitation. Serving population of 4,850 across 6 villages."
+  },
+  {
+    "id": "OFF-139",
+    "name": "Sri S. Demudu",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Hukumpeta",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Hukumpeta Central Sachivalayam Revenue Cluster",
+    "officeLocation": "Hukumpeta Central Sachivalayam Secretariat, Hukumpeta",
+    "phone": "+91 94909 57353",
+    "mobile": "+91 94909 57353",
+    "email": "vro-gs-huk-01@ap.gov.in",
+    "workIn2026": "Panchayat land surveys, tribal occupancy rights, issuing legal heir certificates."
+  },
+  {
+    "id": "OFF-140",
+    "name": "Sri D. Kameswara Rao",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Hukumpeta",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Bakuru Grama Sachivalayam (Mapped Villages: Bakuru, Thadigiri, Gunjiguda...)",
+    "officeLocation": "Bakuru Grama Sachivalayam Secretariat Building, Bakuru",
+    "phone": "+91 94909 57361",
+    "mobile": "+91 94909 57361",
+    "email": "wed-bakuru@ap.gov.in",
+    "workIn2026": "Daily biometric attendance audit, Vasathi Deevena lodging confirmation, student retention. Headquarter: Bakuru, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-141",
+    "name": "Sri G. Suri Babu",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Hukumpeta",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Bakuru Grama Sachivalayam Grama Panchayat",
+    "officeLocation": "Bakuru Grama Sachivalayam Secretariat, Bakuru",
+    "phone": "+91 94909 57362",
+    "mobile": "+91 94909 57362",
+    "email": "ps-gs-huk-02@ap.gov.in",
+    "workIn2026": "Drinking water borewell repairs, village drain cleaning, sanitation oversight. Serving population of 3,250 across 6 villages."
+  },
+  {
+    "id": "OFF-142",
+    "name": "Sri K. Apparao",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Hukumpeta",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Bakuru Grama Sachivalayam Revenue Cluster",
+    "officeLocation": "Bakuru Grama Sachivalayam Secretariat, Bakuru",
+    "phone": "+91 94909 57363",
+    "mobile": "+91 94909 57363",
+    "email": "vro-gs-huk-02@ap.gov.in",
+    "workIn2026": "Forest land mapping, verification of resident tribal certificates."
+  },
+  {
+    "id": "OFF-143",
+    "name": "Kum. G. Hemalatha",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Hukumpeta",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Mattam Grama Sachivalayam (Mapped Villages: Mattam, Teerthalu, Chinnaguda...)",
+    "officeLocation": "Mattam Grama Sachivalayam Secretariat Building, Mattam",
+    "phone": "+91 94909 57371",
+    "mobile": "+91 94909 57371",
+    "email": "wed-mattam@ap.gov.in",
+    "workIn2026": "Ashram school attendance monitoring, distribution of school supplies and uniforms. Headquarter: Mattam, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-144",
+    "name": "Sri R. Simhachalam",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Hukumpeta",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Mattam Grama Sachivalayam Grama Panchayat",
+    "officeLocation": "Mattam Grama Sachivalayam Secretariat, Mattam",
+    "phone": "+91 94909 57372",
+    "mobile": "+91 94909 57372",
+    "email": "ps-gs-huk-03@ap.gov.in",
+    "workIn2026": "Panchayat development schemes, rural employment guarantee works. Serving population of 2,780 across 6 villages."
+  },
+  {
+    "id": "OFF-145",
+    "name": "Sri Ch. Malleswara Rao",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Hukumpeta",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Mattam Grama Sachivalayam Revenue Cluster",
+    "officeLocation": "Mattam Grama Sachivalayam Secretariat, Mattam",
+    "phone": "+91 94909 57373",
+    "mobile": "+91 94909 57373",
+    "email": "vro-gs-huk-03@ap.gov.in",
+    "workIn2026": "Adangal revenue entries, RoFR patta boundary resolution."
+  },
+  {
+    "id": "OFF-146",
+    "name": "Sri V. Mohan Babu",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Pedabayalu",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Pedabayalu Central Sachivalayam (Mapped Villages: Pedabayalu, Gomangi Road, Jangaridi...)",
+    "officeLocation": "Pedabayalu Central Sachivalayam Secretariat Building, Pedabayalu",
+    "phone": "+91 94909 57381",
+    "mobile": "+91 94909 57381",
+    "email": "wed-pedabayalucentral@ap.gov.in",
+    "workIn2026": "Biometric attendance updates for tribal schools, Jagananna Vidya Deevena tracking. Headquarter: Pedabayalu, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-147",
+    "name": "Sri S. Demudu",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Pedabayalu",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Pedabayalu Central Sachivalayam Grama Panchayat",
+    "officeLocation": "Pedabayalu Central Sachivalayam Secretariat, Pedabayalu",
+    "phone": "+91 94909 57382",
+    "mobile": "+91 94909 57382",
+    "email": "ps-gs-ped-01@ap.gov.in",
+    "workIn2026": "Panchayat water pipelines, sanitation drives, village infrastructure. Serving population of 4,620 across 6 villages."
+  },
+  {
+    "id": "OFF-148",
+    "name": "Sri K. Somasekhar",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Pedabayalu",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Pedabayalu Central Sachivalayam Revenue Cluster",
+    "officeLocation": "Pedabayalu Central Sachivalayam Secretariat, Pedabayalu",
+    "phone": "+91 94909 57383",
+    "mobile": "+91 94909 57383",
+    "email": "vro-gs-ped-01@ap.gov.in",
+    "workIn2026": "1/70 land protection, RoFR community forest rights, issuing certificates."
+  },
+  {
+    "id": "OFF-149",
+    "name": "Sri P. Sriramulu",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Pedabayalu",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Gomangi Grama Sachivalayam (Mapped Villages: Gomangi, Boddaputtu, Lingeti...)",
+    "officeLocation": "Gomangi Grama Sachivalayam Secretariat Building, Gomangi",
+    "phone": "+91 94909 57391",
+    "mobile": "+91 94909 57391",
+    "email": "wed-gomangi@ap.gov.in",
+    "workIn2026": "Tribal student attendance verification, hostel admission assistance, welfare grants. Headquarter: Gomangi, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-150",
+    "name": "Sri G. Nagesh",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Pedabayalu",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Gomangi Grama Sachivalayam Grama Panchayat",
+    "officeLocation": "Gomangi Grama Sachivalayam Secretariat, Gomangi",
+    "phone": "+91 94909 57392",
+    "mobile": "+91 94909 57392",
+    "email": "ps-gs-ped-02@ap.gov.in",
+    "workIn2026": "Village sanitation, gravity flow water scheme repairs, NREGS payments. Serving population of 3,110 across 6 villages."
+  },
+  {
+    "id": "OFF-151",
+    "name": "Sri T. Appanna",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Pedabayalu",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Gomangi Grama Sachivalayam Revenue Cluster",
+    "officeLocation": "Gomangi Grama Sachivalayam Secretariat, Gomangi",
+    "phone": "+91 94909 57393",
+    "mobile": "+91 94909 57393",
+    "email": "vro-gs-ped-02@ap.gov.in",
+    "workIn2026": "Land revenue surveys, verifying resident tribal records for admissions."
+  },
+  {
+    "id": "OFF-152",
+    "name": "Sri K. Lakshman Rao",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Pedabayalu",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Aradakota Grama Sachivalayam (Mapped Villages: Aradakota, Bheemaram, Korrapalli...)",
+    "officeLocation": "Aradakota Grama Sachivalayam Secretariat Building, Aradakota",
+    "phone": "+91 94909 57401",
+    "mobile": "+91 94909 57401",
+    "email": "wed-aradakota@ap.gov.in",
+    "workIn2026": "Monitoring student attendance in remote settlements, Vasathi Deevena lodging confirmation. Headquarter: Aradakota, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-153",
+    "name": "Sri M. Jagannadha Rao",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Pedabayalu",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Aradakota Grama Sachivalayam Grama Panchayat",
+    "officeLocation": "Aradakota Grama Sachivalayam Secretariat, Aradakota",
+    "phone": "+91 94909 57402",
+    "mobile": "+91 94909 57402",
+    "email": "ps-gs-ped-03@ap.gov.in",
+    "workIn2026": "Panchayat civic amenities, community hall maintenance, solar lighting. Serving population of 2,890 across 6 villages."
+  },
+  {
+    "id": "OFF-154",
+    "name": "Sri B. Sanyasirao",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Pedabayalu",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Aradakota Grama Sachivalayam Revenue Cluster",
+    "officeLocation": "Aradakota Grama Sachivalayam Secretariat, Aradakota",
+    "phone": "+91 94909 57403",
+    "mobile": "+91 94909 57403",
+    "email": "vro-gs-ped-03@ap.gov.in",
+    "workIn2026": "RoFR individual pattas, revenue record verification."
+  },
+  {
+    "id": "OFF-155",
+    "name": "Sri S. Dharma Rao",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Munchingiputtu",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Munchingiputtu Central Sachivalayam (Mapped Villages: Munchingiputtu, Jolaput Road, Sujanakota Junction...)",
+    "officeLocation": "Munchingiputtu Central Sachivalayam Secretariat Building, Munchingiputtu",
+    "phone": "+91 94909 57411",
+    "mobile": "+91 94909 57411",
+    "email": "wed-munchingiputtucentral@ap.gov.in",
+    "workIn2026": "Border agency student attendance verification, inter-state tribal student verification, welfare aid. Headquarter: Munchingiputtu, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-156",
+    "name": "Sri K. Apparao",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Munchingiputtu",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Munchingiputtu Central Sachivalayam Grama Panchayat",
+    "officeLocation": "Munchingiputtu Central Sachivalayam Secretariat, Munchingiputtu",
+    "phone": "+91 94909 57412",
+    "mobile": "+91 94909 57412",
+    "email": "ps-gs-mun-01@ap.gov.in",
+    "workIn2026": "Mandal HQ civic works, solid waste management, drinking water supply. Serving population of 5,350 across 6 villages."
+  },
+  {
+    "id": "OFF-157",
+    "name": "Sri M. Somulu",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Munchingiputtu",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Munchingiputtu Central Sachivalayam Revenue Cluster",
+    "officeLocation": "Munchingiputtu Central Sachivalayam Secretariat, Munchingiputtu",
+    "phone": "+91 94909 57413",
+    "mobile": "+91 94909 57413",
+    "email": "vro-gs-mun-01@ap.gov.in",
+    "workIn2026": "Border area land records, 1/70 land alienation enforcement, RoFR documentation."
+  },
+  {
+    "id": "OFF-158",
+    "name": "Sri T. Satyanarayana",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Munchingiputtu",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Jolaput Grama Sachivalayam (Mapped Villages: Jolaput, Machkund Colony, Mattaguda...)",
+    "officeLocation": "Jolaput Grama Sachivalayam Secretariat Building, Jolaput",
+    "phone": "+91 94909 57421",
+    "mobile": "+91 94909 57421",
+    "email": "wed-jolaput@ap.gov.in",
+    "workIn2026": "Hydro project colony student attendance, Jagananna Vidya Deevena tracking, hostel biometrics. Headquarter: Jolaput, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-159",
+    "name": "Sri P. Govinda Rao",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Munchingiputtu",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Jolaput Grama Sachivalayam Grama Panchayat",
+    "officeLocation": "Jolaput Grama Sachivalayam Secretariat, Jolaput",
+    "phone": "+91 94909 57422",
+    "mobile": "+91 94909 57422",
+    "email": "ps-gs-mun-02@ap.gov.in",
+    "workIn2026": "Hydro dam colony civic amenities, water pipeline maintenance, lighting. Serving population of 3,820 across 6 villages."
+  },
+  {
+    "id": "OFF-160",
+    "name": "Sri B. Venkanna",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Munchingiputtu",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Jolaput Grama Sachivalayam Revenue Cluster",
+    "officeLocation": "Jolaput Grama Sachivalayam Secretariat, Jolaput",
+    "phone": "+91 94909 57423",
+    "mobile": "+91 94909 57423",
+    "email": "vro-gs-mun-02@ap.gov.in",
+    "workIn2026": "Dam submergence land rehabilitation records, issuing certificates."
+  },
+  {
+    "id": "OFF-161",
+    "name": "Sri M. Ramu",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Munchingiputtu",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Sujanakota Grama Sachivalayam (Mapped Villages: Sujanakota, Bompodu, Bodaputtu...)",
+    "officeLocation": "Sujanakota Grama Sachivalayam Secretariat Building, Sujanakota",
+    "phone": "+91 94909 57431",
+    "mobile": "+91 94909 57431",
+    "email": "wed-sujanakota@ap.gov.in",
+    "workIn2026": "Tracking student enrollment in tribal hamlets, mid-day meal verification. Headquarter: Sujanakota, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-162",
+    "name": "Sri S. Kameswara Rao",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Munchingiputtu",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Sujanakota Grama Sachivalayam Grama Panchayat",
+    "officeLocation": "Sujanakota Grama Sachivalayam Secretariat, Sujanakota",
+    "phone": "+91 94909 57432",
+    "mobile": "+91 94909 57432",
+    "email": "ps-gs-mun-03@ap.gov.in",
+    "workIn2026": "Panchayat administration, borewell maintenance, rural track clearance. Serving population of 2,740 across 6 villages."
+  },
+  {
+    "id": "OFF-163",
+    "name": "Sri D. Trinadha",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Munchingiputtu",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Sujanakota Grama Sachivalayam Revenue Cluster",
+    "officeLocation": "Sujanakota Grama Sachivalayam Secretariat, Sujanakota",
+    "phone": "+91 94909 57433",
+    "mobile": "+91 94909 57433",
+    "email": "vro-gs-mun-03@ap.gov.in",
+    "workIn2026": "Forest rights documentation, verifying tribal caste status."
+  },
+  {
+    "id": "OFF-164",
+    "name": "Sri V. Jagannadha Rao",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "G. Madugula",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "G. Madugula Central Sachivalayam (Mapped Villages: G. Madugula, Solabham, Nurmati Border...)",
+    "officeLocation": "G. Madugula Central Sachivalayam Secretariat Building, G. Madugula",
+    "phone": "+91 94909 57441",
+    "mobile": "+91 94909 57441",
+    "email": "wed-gmadugulacentral@ap.gov.in",
+    "workIn2026": "Ashram school attendance monitoring, Vidya Deevena tracking, student hostel admissions. Headquarter: G. Madugula, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-165",
+    "name": "Sri K. Trinadha Rao",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "G. Madugula",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "G. Madugula Central Sachivalayam Grama Panchayat",
+    "officeLocation": "G. Madugula Central Sachivalayam Secretariat, G. Madugula",
+    "phone": "+91 94909 57442",
+    "mobile": "+91 94909 57442",
+    "email": "ps-gs-gmd-01@ap.gov.in",
+    "workIn2026": "Mandal HQ civic services, water storage tanks, street cleanliness, NREGS. Serving population of 5,450 across 6 villages."
+  },
+  {
+    "id": "OFF-166",
+    "name": "Sri P. Sanyasirao",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "G. Madugula",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "G. Madugula Central Sachivalayam Revenue Cluster",
+    "officeLocation": "G. Madugula Central Sachivalayam Secretariat, G. Madugula",
+    "phone": "+91 94909 57443",
+    "mobile": "+91 94909 57443",
+    "email": "vro-gs-gmd-01@ap.gov.in",
+    "workIn2026": "Revenue records, 1/70 land act vigilance, tribal ownership patta mutations."
+  },
+  {
+    "id": "OFF-167",
+    "name": "Sri Ch. Suresh Kumar",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "G. Madugula",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Nurmati (Vanjangi Hills) Sachivalayam (Mapped Villages: Nurmati, Vanjangi, Kodingipadu...)",
+    "officeLocation": "Nurmati (Vanjangi Hills) Sachivalayam Secretariat Building, Nurmati",
+    "phone": "+91 94909 57451",
+    "mobile": "+91 94909 57451",
+    "email": "wed-nurmati@ap.gov.in",
+    "workIn2026": "High-altitude student attendance supervision, Vasathi Deevena lodging confirmation. Headquarter: Nurmati, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-168",
+    "name": "Sri G. Venkata Rao",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "G. Madugula",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Nurmati (Vanjangi Hills) Sachivalayam Grama Panchayat",
+    "officeLocation": "Nurmati (Vanjangi Hills) Sachivalayam Secretariat, Nurmati",
+    "phone": "+91 94909 57452",
+    "mobile": "+91 94909 57452",
+    "email": "ps-gs-gmd-02@ap.gov.in",
+    "workIn2026": "Vanjangi cloud hills tourist civic cleanliness, drinking water distribution. Serving population of 3,520 across 6 villages."
+  },
+  {
+    "id": "OFF-169",
+    "name": "Sri M. Appala Naidu",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "G. Madugula",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Nurmati (Vanjangi Hills) Sachivalayam Revenue Cluster",
+    "officeLocation": "Nurmati (Vanjangi Hills) Sachivalayam Secretariat, Nurmati",
+    "phone": "+91 94909 57453",
+    "mobile": "+91 94909 57453",
+    "email": "vro-gs-gmd-02@ap.gov.in",
+    "workIn2026": "Horticulture land mapping, coffee plantation land verification, RoFR titles."
+  },
+  {
+    "id": "OFF-170",
+    "name": "Sri T. Prasad",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "G. Madugula",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Solabham Grama Sachivalayam (Mapped Villages: Solabham, Singarbha, Boddagondi...)",
+    "officeLocation": "Solabham Grama Sachivalayam Secretariat Building, Solabham",
+    "phone": "+91 94909 57461",
+    "mobile": "+91 94909 57461",
+    "email": "wed-solabham@ap.gov.in",
+    "workIn2026": "Tribal education schemes, checking mid-day meal quality, student attendance logs. Headquarter: Solabham, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-171",
+    "name": "Sri D. Satyanarayana",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "G. Madugula",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Solabham Grama Sachivalayam Grama Panchayat",
+    "officeLocation": "Solabham Grama Sachivalayam Secretariat, Solabham",
+    "phone": "+91 94909 57462",
+    "mobile": "+91 94909 57462",
+    "email": "ps-gs-gmd-03@ap.gov.in",
+    "workIn2026": "Panchayat governance, borewell operations, road repairs under tribal sub-plan. Serving population of 2,680 across 6 villages."
+  },
+  {
+    "id": "OFF-172",
+    "name": "Sri S. Ramarao",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "G. Madugula",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Solabham Grama Sachivalayam Revenue Cluster",
+    "officeLocation": "Solabham Grama Sachivalayam Secretariat, Solabham",
+    "phone": "+91 94909 57463",
+    "mobile": "+91 94909 57463",
+    "email": "vro-gs-gmd-03@ap.gov.in",
+    "workIn2026": "Land title records, resolving podu land disputes."
+  },
+  {
+    "id": "OFF-173",
+    "name": "Sri K. Venkata Subba Rao",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Chintapalli",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Chintapalli Central Sachivalayam (Mapped Villages: Chintapalli, Agricultural Research Station, Balapam...)",
+    "officeLocation": "Chintapalli Central Sachivalayam Secretariat Building, Chintapalli",
+    "phone": "+91 94909 57471",
+    "mobile": "+91 94909 57471",
+    "email": "wed-chintapallicentral@ap.gov.in",
+    "workIn2026": "Supervision of biometric attendance in Chintapalli degree & polytechnic colleges, Jagananna Vidya Deevena. Headquarter: Chintapalli, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-174",
+    "name": "Sri M. Sambasiva Rao",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Chintapalli",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Chintapalli Central Sachivalayam Grama Panchayat",
+    "officeLocation": "Chintapalli Central Sachivalayam Secretariat, Chintapalli",
+    "phone": "+91 94909 57472",
+    "mobile": "+91 94909 57472",
+    "email": "ps-gs-chnt-01@ap.gov.in",
+    "workIn2026": "Mandal HQ civic administration, water filtration plants, sanitation oversight. Serving population of 6,400 across 6 villages."
+  },
+  {
+    "id": "OFF-175",
+    "name": "Sri S. Sanyasi Rao",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Chintapalli",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Chintapalli Central Sachivalayam Revenue Cluster",
+    "officeLocation": "Chintapalli Central Sachivalayam Secretariat, Chintapalli",
+    "phone": "+91 94909 57473",
+    "mobile": "+91 94909 57473",
+    "email": "vro-gs-chnt-01@ap.gov.in",
+    "workIn2026": "1/70 land act protection, revenue adangal records, issuing caste/community certificates."
+  },
+  {
+    "id": "OFF-176",
+    "name": "Sri B. Anand Kumar",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Chintapalli",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Lambasingi (Kashmir of AP) Sachivalayam (Mapped Villages: Lambasingi (Cheruvula Venam), Bodakondamma, Appannapalem...)",
+    "officeLocation": "Lambasingi (Kashmir of AP) Sachivalayam Secretariat Building, Lambasingi",
+    "phone": "+91 94909 57481",
+    "mobile": "+91 94909 57481",
+    "email": "wed-lambasingi@ap.gov.in",
+    "workIn2026": "Sub-zero climate student welfare, attendance monitoring at Lambasingi High School, winter clothing grants. Headquarter: Lambasingi, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-177",
+    "name": "Sri P. Kondalarao",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Chintapalli",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Lambasingi (Kashmir of AP) Sachivalayam Grama Panchayat",
+    "officeLocation": "Lambasingi (Kashmir of AP) Sachivalayam Secretariat, Lambasingi",
+    "phone": "+91 94909 57482",
+    "mobile": "+91 94909 57482",
+    "email": "ps-gs-chnt-02@ap.gov.in",
+    "workIn2026": "Eco-tourism hub civic amenities, night lighting, waste disposal, continuous water supply. Serving population of 4,200 across 6 villages."
+  },
+  {
+    "id": "OFF-178",
+    "name": "Sri G. Appalaraju",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Chintapalli",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Lambasingi (Kashmir of AP) Sachivalayam Revenue Cluster",
+    "officeLocation": "Lambasingi (Kashmir of AP) Sachivalayam Secretariat, Lambasingi",
+    "phone": "+91 94909 57483",
+    "mobile": "+91 94909 57483",
+    "email": "vro-gs-chnt-02@ap.gov.in",
+    "workIn2026": "Commercial resort land survey, checking 1/70 land restrictions, RoFR forest pattas."
+  },
+  {
+    "id": "OFF-179",
+    "name": "Sri G. Mahesh",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Chintapalli",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Tajangi Grama Sachivalayam (Mapped Villages: Tajangi, Sanyasamma Palem, Korukonda...)",
+    "officeLocation": "Tajangi Grama Sachivalayam Secretariat Building, Tajangi",
+    "phone": "+91 94909 57491",
+    "mobile": "+91 94909 57491",
+    "email": "wed-tajangi@ap.gov.in",
+    "workIn2026": "Reservoir catchment student attendance, scholarship tracking, mid-day meal verification. Headquarter: Tajangi, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-180",
+    "name": "Sri K. Somulu",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Chintapalli",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Tajangi Grama Sachivalayam Grama Panchayat",
+    "officeLocation": "Tajangi Grama Sachivalayam Secretariat, Tajangi",
+    "phone": "+91 94909 57492",
+    "mobile": "+91 94909 57492",
+    "email": "ps-gs-chnt-03@ap.gov.in",
+    "workIn2026": "Tajangi reservoir eco-zone sanitation, drinking water lines, solar street lights. Serving population of 3,100 across 6 villages."
+  },
+  {
+    "id": "OFF-181",
+    "name": "Sri Ch. Venkataramana",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Chintapalli",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Tajangi Grama Sachivalayam Revenue Cluster",
+    "officeLocation": "Tajangi Grama Sachivalayam Secretariat, Tajangi",
+    "phone": "+91 94909 57493",
+    "mobile": "+91 94909 57493",
+    "email": "vro-gs-chnt-03@ap.gov.in",
+    "workIn2026": "Catchment revenue land records, RoFR rights, issuing resident certificates."
+  },
+  {
+    "id": "OFF-182",
+    "name": "Sri P. Satyanarayana",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Chintapalli",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Lothugedda Grama Sachivalayam (Mapped Villages: Lothugedda, Komaravolu, Regallu...)",
+    "officeLocation": "Lothugedda Grama Sachivalayam Secretariat Building, Lothugedda",
+    "phone": "+91 94909 57501",
+    "mobile": "+91 94909 57501",
+    "email": "wed-lothugedda@ap.gov.in",
+    "workIn2026": "Hostel student biometric audit, verifying Vasathi Deevena claims, school retention campaigns. Headquarter: Lothugedda, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-183",
+    "name": "Sri S. Simhachalam",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Chintapalli",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Lothugedda Grama Sachivalayam Grama Panchayat",
+    "officeLocation": "Lothugedda Grama Sachivalayam Secretariat, Lothugedda",
+    "phone": "+91 94909 57502",
+    "mobile": "+91 94909 57502",
+    "email": "ps-gs-chnt-04@ap.gov.in",
+    "workIn2026": "Panchayat civic maintenance, water pipelines, sanitation drives. Serving population of 3,350 across 6 villages."
+  },
+  {
+    "id": "OFF-184",
+    "name": "Sri D. Jagannadham",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Chintapalli",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Lothugedda Grama Sachivalayam Revenue Cluster",
+    "officeLocation": "Lothugedda Grama Sachivalayam Secretariat, Lothugedda",
+    "phone": "+91 94909 57503",
+    "mobile": "+91 94909 57503",
+    "email": "vro-gs-chnt-04@ap.gov.in",
+    "workIn2026": "Forest land survey, revenue adangals, issuing community certificates."
+  },
+  {
+    "id": "OFF-185",
+    "name": "Sri M. Surya Prakash",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "G.K. Veedhi",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "G.K. Veedhi Central Sachivalayam (Mapped Villages: G.K. Veedhi, Sapparla Road, Darakonda Border...)",
+    "officeLocation": "G.K. Veedhi Central Sachivalayam Secretariat Building, G.K. Veedhi",
+    "phone": "+91 94909 57511",
+    "mobile": "+91 94909 57511",
+    "email": "wed-gkveedhicentral@ap.gov.in",
+    "workIn2026": "Monitoring biometric attendance in G.K. Veedhi Govt Junior College and ashram hostels, Vidya Deevena tracking. Headquarter: G.K. Veedhi, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-186",
+    "name": "Sri P. Nageswara Rao",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "G.K. Veedhi",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "G.K. Veedhi Central Sachivalayam Grama Panchayat",
+    "officeLocation": "G.K. Veedhi Central Sachivalayam Secretariat, G.K. Veedhi",
+    "phone": "+91 94909 57512",
+    "mobile": "+91 94909 57512",
+    "email": "ps-gs-gkv-01@ap.gov.in",
+    "workIn2026": "Mandal HQ civic administration, water filtration, drainage works, NREGS. Serving population of 5,200 across 6 villages."
+  },
+  {
+    "id": "OFF-187",
+    "name": "Sri K. Appala Naidu",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "G.K. Veedhi",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "G.K. Veedhi Central Sachivalayam Revenue Cluster",
+    "officeLocation": "G.K. Veedhi Central Sachivalayam Secretariat, G.K. Veedhi",
+    "phone": "+91 94909 57513",
+    "mobile": "+91 94909 57513",
+    "email": "vro-gs-gkv-01@ap.gov.in",
+    "workIn2026": "1/70 land regulations enforcement, RoFR tribal pattas, revenue certifications."
+  },
+  {
+    "id": "OFF-188",
+    "name": "Sri B. Venkatesh",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "G.K. Veedhi",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Darakonda Grama Sachivalayam (Mapped Villages: Darakonda, Pedavalasa, Kothaguda...)",
+    "officeLocation": "Darakonda Grama Sachivalayam Secretariat Building, Darakonda",
+    "phone": "+91 94909 57521",
+    "mobile": "+91 94909 57521",
+    "email": "wed-darakonda@ap.gov.in",
+    "workIn2026": "Tribal education schemes, checking mid-day meal quality, student attendance audits. Headquarter: Darakonda, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-189",
+    "name": "Sri G. Suri Babu",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "G.K. Veedhi",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Darakonda Grama Sachivalayam Grama Panchayat",
+    "officeLocation": "Darakonda Grama Sachivalayam Secretariat, Darakonda",
+    "phone": "+91 94909 57522",
+    "mobile": "+91 94909 57522",
+    "email": "ps-gs-gkv-02@ap.gov.in",
+    "workIn2026": "Gravity water supply, village solar electrification, road repairs. Serving population of 3,480 across 6 villages."
+  },
+  {
+    "id": "OFF-190",
+    "name": "Sri M. Demudu",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "G.K. Veedhi",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Darakonda Grama Sachivalayam Revenue Cluster",
+    "officeLocation": "Darakonda Grama Sachivalayam Secretariat, Darakonda",
+    "phone": "+91 94909 57523",
+    "mobile": "+91 94909 57523",
+    "email": "vro-gs-gkv-02@ap.gov.in",
+    "workIn2026": "Bauxite zone land rights protection, verifying tribal land occupancy."
+  },
+  {
+    "id": "OFF-191",
+    "name": "Sri Ch. Ramakrishna",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "G.K. Veedhi",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Sileru Hydro-Colony Sachivalayam (Mapped Villages: Sileru Hydro Colony, Mottuguda, Guntavada...)",
+    "officeLocation": "Sileru Hydro-Colony Sachivalayam Secretariat Building, Sileru",
+    "phone": "+91 94909 57531",
+    "mobile": "+91 94909 57531",
+    "email": "wed-sileru@ap.gov.in",
+    "workIn2026": "Power project area student attendance tracking, technical training enrollment, scholarship validation. Headquarter: Sileru, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-192",
+    "name": "Sri S. Govinda Rao",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "G.K. Veedhi",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Sileru Hydro-Colony Sachivalayam Grama Panchayat",
+    "officeLocation": "Sileru Hydro-Colony Sachivalayam Secretariat, Sileru",
+    "phone": "+91 94909 57532",
+    "mobile": "+91 94909 57532",
+    "email": "ps-gs-gkv-03@ap.gov.in",
+    "workIn2026": "Sileru river basin sanitation, water filtration, industrial zone civic hygiene. Serving population of 4,600 across 6 villages."
+  },
+  {
+    "id": "OFF-193",
+    "name": "Sri T. Sanyasirao",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "G.K. Veedhi",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Sileru Hydro-Colony Sachivalayam Revenue Cluster",
+    "officeLocation": "Sileru Hydro-Colony Sachivalayam Secretariat, Sileru",
+    "phone": "+91 94909 57533",
+    "mobile": "+91 94909 57533",
+    "email": "vro-gs-gkv-03@ap.gov.in",
+    "workIn2026": "Inter-state border revenue records, land mutations, issuing certificates."
+  },
+  {
+    "id": "OFF-194",
+    "name": "Sri P. Lakshmana Murthy",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "G.K. Veedhi",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Sapparla Grama Sachivalayam (Mapped Villages: Sapparla, Malavaram, Yerrabommala...)",
+    "officeLocation": "Sapparla Grama Sachivalayam Secretariat Building, Sapparla",
+    "phone": "+91 94909 57541",
+    "mobile": "+91 94909 57541",
+    "email": "wed-sapparla@ap.gov.in",
+    "workIn2026": "Ashram school attendance monitoring, distribution of study kits, Vasathi Deevena. Headquarter: Sapparla, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-195",
+    "name": "Sri K. Trinadha",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "G.K. Veedhi",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Sapparla Grama Sachivalayam Grama Panchayat",
+    "officeLocation": "Sapparla Grama Sachivalayam Secretariat, Sapparla",
+    "phone": "+91 94909 57542",
+    "mobile": "+91 94909 57542",
+    "email": "ps-gs-gkv-04@ap.gov.in",
+    "workIn2026": "Panchayat development, drinking water tap connections, rural sanitation. Serving population of 2,920 across 6 villages."
+  },
+  {
+    "id": "OFF-196",
+    "name": "Sri S. Apparao",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "G.K. Veedhi",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Sapparla Grama Sachivalayam Revenue Cluster",
+    "officeLocation": "Sapparla Grama Sachivalayam Secretariat, Sapparla",
+    "phone": "+91 94909 57543",
+    "mobile": "+91 94909 57543",
+    "email": "vro-gs-gkv-04@ap.gov.in",
+    "workIn2026": "RoFR title deeds demarcation, protection of tribal farmland."
+  },
+  {
+    "id": "OFF-197",
+    "name": "Sri D. Someswara Rao",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Koyyuru",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Koyyuru Central Sachivalayam (Mapped Villages: Koyyuru, Mampa Junction, Rajendrapalem Road...)",
+    "officeLocation": "Koyyuru Central Sachivalayam Secretariat Building, Koyyuru",
+    "phone": "+91 94909 57551",
+    "mobile": "+91 94909 57551",
+    "email": "wed-koyyurucentral@ap.gov.in",
+    "workIn2026": "Biometric attendance updates for Koyyuru Govt Junior College, Jagananna Vidya Deevena tracking. Headquarter: Koyyuru, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-198",
+    "name": "Sri M. Appalaraju",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Koyyuru",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Koyyuru Central Sachivalayam Grama Panchayat",
+    "officeLocation": "Koyyuru Central Sachivalayam Secretariat, Koyyuru",
+    "phone": "+91 94909 57552",
+    "mobile": "+91 94909 57552",
+    "email": "ps-gs-koy-01@ap.gov.in",
+    "workIn2026": "Mandal HQ civic administration, street drainage, public water supply. Serving population of 5,800 across 6 villages."
+  },
+  {
+    "id": "OFF-199",
+    "name": "Sri K. Sanyasirao",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Koyyuru",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Koyyuru Central Sachivalayam Revenue Cluster",
+    "officeLocation": "Koyyuru Central Sachivalayam Secretariat, Koyyuru",
+    "phone": "+91 94909 57553",
+    "mobile": "+91 94909 57553",
+    "email": "vro-gs-koy-01@ap.gov.in",
+    "workIn2026": "1/70 land act enforcement, checking non-tribal encroachments, RoFR titles."
+  },
+  {
+    "id": "OFF-200",
+    "name": "Sri G. Rambabu",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Koyyuru",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Downuru Grama Sachivalayam (Mapped Villages: Downuru, Kakarapadu, Chittempadu...)",
+    "officeLocation": "Downuru Grama Sachivalayam Secretariat Building, Downuru",
+    "phone": "+91 94909 57561",
+    "mobile": "+91 94909 57561",
+    "email": "wed-downuru@ap.gov.in",
+    "workIn2026": "Welfare scheme disbursement, tribal residential school attendance tracking, Vasathi Deevena. Headquarter: Downuru, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-201",
+    "name": "Sri P. Venkatesh",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Koyyuru",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Downuru Grama Sachivalayam Grama Panchayat",
+    "officeLocation": "Downuru Grama Sachivalayam Secretariat, Downuru",
+    "phone": "+91 94909 57562",
+    "mobile": "+91 94909 57562",
+    "email": "ps-gs-koy-02@ap.gov.in",
+    "workIn2026": "Drinking water borewell repairs, village drain cleaning, sanitation oversight. Serving population of 3,600 across 6 villages."
+  },
+  {
+    "id": "OFF-202",
+    "name": "Sri B. Jagannadha Rao",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Koyyuru",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Downuru Grama Sachivalayam Revenue Cluster",
+    "officeLocation": "Downuru Grama Sachivalayam Secretariat, Downuru",
+    "phone": "+91 94909 57563",
+    "mobile": "+91 94909 57563",
+    "email": "vro-gs-koy-02@ap.gov.in",
+    "workIn2026": "Plains-agency border land surveys, verifying resident tribal certificates."
+  },
+  {
+    "id": "OFF-203",
+    "name": "Sri S. Satyanarayana",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Koyyuru",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Mampa Grama Sachivalayam (Mapped Villages: Mampa, Revallu, Kinigarthi...)",
+    "officeLocation": "Mampa Grama Sachivalayam Secretariat Building, Mampa",
+    "phone": "+91 94909 57571",
+    "mobile": "+91 94909 57571",
+    "email": "wed-mampa@ap.gov.in",
+    "workIn2026": "Daily biometric attendance audit, Vasathi Deevena lodging confirmation, school dropouts prevention. Headquarter: Mampa, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-204",
+    "name": "Sri Ch. Apparao",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Koyyuru",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Mampa Grama Sachivalayam Grama Panchayat",
+    "officeLocation": "Mampa Grama Sachivalayam Secretariat, Mampa",
+    "phone": "+91 94909 57572",
+    "mobile": "+91 94909 57572",
+    "email": "ps-gs-koy-03@ap.gov.in",
+    "workIn2026": "Panchayat water pipelines, sanitation drives, village infrastructure. Serving population of 3,150 across 6 villages."
+  },
+  {
+    "id": "OFF-205",
+    "name": "Sri M. Ramakrishna",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Koyyuru",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Mampa Grama Sachivalayam Revenue Cluster",
+    "officeLocation": "Mampa Grama Sachivalayam Secretariat, Mampa",
+    "phone": "+91 94909 57573",
+    "mobile": "+91 94909 57573",
+    "email": "vro-gs-koy-03@ap.gov.in",
+    "workIn2026": "RoFR individual and community forest rights deeds, revenue certifications."
+  },
+  {
+    "id": "OFF-206",
+    "name": "Sri T. Appala Swamy",
+    "designation": "Welfare & Education Assistant (W&ED)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Koyyuru",
+    "department": "Grama Sachivalayam System",
+    "jurisdiction": "Rajendrapalem Grama Sachivalayam (Mapped Villages: Rajendrapalem, Bandaveedhi, Singavaram...)",
+    "officeLocation": "Rajendrapalem Grama Sachivalayam Secretariat Building, Rajendrapalem",
+    "phone": "+91 94909 57581",
+    "mobile": "+91 94909 57581",
+    "email": "wed-rajendrapalem@ap.gov.in",
+    "workIn2026": "Hostel student biometric audit, verifying scholarship claims, student retention campaigns. Headquarter: Rajendrapalem, covering 6 tribal habitations."
+  },
+  {
+    "id": "OFF-207",
+    "name": "Sri K. Govinda Rao",
+    "designation": "Panchayat Secretary (Grade V / VI)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Koyyuru",
+    "department": "Panchayat Raj & Rural Governance",
+    "jurisdiction": "Rajendrapalem Grama Sachivalayam Grama Panchayat",
+    "officeLocation": "Rajendrapalem Grama Sachivalayam Secretariat, Rajendrapalem",
+    "phone": "+91 94909 57582",
+    "mobile": "+91 94909 57582",
+    "email": "ps-gs-koy-04@ap.gov.in",
+    "workIn2026": "Panchayat civic maintenance, water pipelines, sanitation drives. Serving population of 2,870 across 6 villages."
+  },
+  {
+    "id": "OFF-208",
+    "name": "Sri D. Suri Babu",
+    "designation": "Village Revenue Officer (VRO)",
+    "level": "Grama Panchayat / Village",
+    "mandal": "Koyyuru",
+    "department": "District Administration & Revenue",
+    "jurisdiction": "Rajendrapalem Grama Sachivalayam Revenue Cluster",
+    "officeLocation": "Rajendrapalem Grama Sachivalayam Secretariat, Rajendrapalem",
+    "phone": "+91 94909 57583",
+    "mobile": "+91 94909 57583",
+    "email": "vro-gs-koy-04@ap.gov.in",
+    "workIn2026": "Forest land survey, revenue adangals, issuing community certificates."
+  }
+];
 }
 
-// ========================================================
-// WINDOW LOAD ENTRY POINT
-// ========================================================
-window.addEventListener("DOMContentLoaded", () => {
-  initApp();
-});
+function getFallbackAsrSachivalayams() {
+  return [
+  {
+    "code": "GS-PAD-01",
+    "name": "Paderu Central Sachivalayam",
+    "mandal": "Paderu",
+    "headquarter": "Paderu",
+    "population": "6,850",
+    "households": "1,620",
+    "mappedVillages": [
+      "Paderu",
+      "Modapalli",
+      "Kinthada",
+      "Guttulaputtu",
+      "Talasingi North",
+      "Vanabangir",
+      "Chinamuluru"
+    ],
+    "wed": {
+      "name": "Sri G. Rambabu",
+      "phone": "+91 94909 57201",
+      "email": "wed-paderucentral@ap.gov.in",
+      "role": "Biometric attendance verification, student hostel admissions, scholarship tracking for degree and polytechnic students."
+    },
+    "ps": {
+      "name": "Smt. K. Bhavani",
+      "phone": "+91 94909 57202",
+      "role": "Urban-fringe Grama Panchayat sanitation, water supply, streetlight maintenance, issuing residence/income certificates."
+    },
+    "vro": {
+      "name": "Sri P. Sanyasi Rao",
+      "phone": "+91 94909 57203",
+      "role": "Revenue records, 1/70 Act land verification, RoFR tribal pattas mutation."
+    },
+    "anm": {
+      "name": "Smt. M. Parvathi, ANM",
+      "phone": "+91 94909 57204",
+      "role": "Student health screenings in government ashram hostels, universal vaccination, maternal health."
+    },
+    "mahilaPolice": {
+      "name": "Kum. V. Lakshmi",
+      "phone": "+91 94909 57205",
+      "role": "Hostel security liaison, anti-ragging counseling, women safety coordination."
+    }
+  },
+  {
+    "code": "GS-PAD-02",
+    "name": "Minumuluru Grama Sachivalayam",
+    "mandal": "Paderu",
+    "headquarter": "Minumuluru",
+    "population": "4,120",
+    "households": "940",
+    "mappedVillages": [
+      "Minumuluru",
+      "Dokuluru",
+      "Gompam",
+      "Sanyasimetta",
+      "Kujjili",
+      "Pedaguda",
+      "Konthili"
+    ],
+    "wed": {
+      "name": "Sri M. Naresh Kumar",
+      "phone": "+91 94909 57211",
+      "email": "wed-minumuluru@ap.gov.in",
+      "role": "Pre-matric & post-matric scholarship tracking, monitoring daily biometric attendance at Minumuluru Tribal Welfare School."
+    },
+    "ps": {
+      "name": "Sri D. Satyanarayana",
+      "phone": "+91 94909 57212",
+      "role": "Panchayat civic works, rural connectivity, gravity water supply execution."
+    },
+    "vro": {
+      "name": "Sri K. Appala Naidu",
+      "phone": "+91 94909 57213",
+      "role": "Land boundary surveys, forest clearance verification, issuing caste/community certificates."
+    },
+    "anm": {
+      "name": "Smt. S. Devaki, ANM",
+      "phone": "+91 94909 57214",
+      "role": "Village clinic operation, anti-malaria drive, nutritional monitoring for tribal students."
+    },
+    "mahilaPolice": {
+      "name": "Kum. T. Jyothi",
+      "phone": "+91 94909 57215",
+      "role": "Grievance redressal, child welfare vigilance, student transit protection."
+    }
+  },
+  {
+    "code": "GS-PAD-03",
+    "name": "Talasingi Grama Sachivalayam",
+    "mandal": "Paderu",
+    "headquarter": "Talasingi",
+    "population": "3,750",
+    "households": "830",
+    "mappedVillages": [
+      "Talasingi",
+      "Dallapalle",
+      "Koraputtu",
+      "Gandhinagar",
+      "Gondipakalu",
+      "Rayagedda"
+    ],
+    "wed": {
+      "name": "Kum. P. Anuradha",
+      "phone": "+91 94909 57221",
+      "email": "wed-talasingi@ap.gov.in",
+      "role": "Hostel admissions verification, Vidya Deevena fee reimbursement paperwork, attendance audits."
+    },
+    "ps": {
+      "name": "Sri V. Govinda Rao",
+      "phone": "+91 94909 57222",
+      "role": "Jal Jeevan Mission drinking water taps, village cleanliness, solid waste collection."
+    },
+    "vro": {
+      "name": "Sri B. Venkata Rao",
+      "phone": "+91 94909 57223",
+      "role": "Land title validation under 5th Schedule, protection of tribal holdings against non-tribal transfer."
+    },
+    "anm": {
+      "name": "Smt. Ch. Mary, ANM",
+      "phone": "+91 94909 57224",
+      "role": "Primary immunization, emergency maternal ambulance coordination, seasonal fever screening."
+    },
+    "mahilaPolice": {
+      "name": "Kum. K. Sunitha",
+      "phone": "+91 94909 57225",
+      "role": "Women safety awareness, school route surveillance, student counseling."
+    }
+  },
+  {
+    "code": "GS-PAD-04",
+    "name": "Sukuru Grama Sachivalayam",
+    "mandal": "Paderu",
+    "headquarter": "Sukuru",
+    "population": "3,280",
+    "households": "750",
+    "mappedVillages": [
+      "Sukuru",
+      "Kothavuru",
+      "Cheruvuveedhi",
+      "Lingavaram",
+      "Konthili",
+      "Boddagondi"
+    ],
+    "wed": {
+      "name": "Sri K. Simhachalam",
+      "phone": "+91 94909 57231",
+      "email": "wed-sukuru@ap.gov.in",
+      "role": "Student welfare grants, Vasathi Deevena lodging claims verification, out-of-school student identification."
+    },
+    "ps": {
+      "name": "Sri G. Apparao",
+      "phone": "+91 94909 57232",
+      "role": "Gram Panchayat administration, drainage maintenance, solar light repairs."
+    },
+    "vro": {
+      "name": "Sri T. Jagannadham",
+      "phone": "+91 94909 57233",
+      "role": "Adangal revenue entries, RoFR boundary demarcation, agricultural certificates."
+    },
+    "anm": {
+      "name": "Smt. R. Padmavathi, ANM",
+      "phone": "+91 94909 57234",
+      "role": "Health checkups for adolescent girls, iron-folic supplementation, village health records."
+    },
+    "mahilaPolice": {
+      "name": "Kum. M. Lavanya",
+      "phone": "+91 94909 57235",
+      "role": "Community policing, anti-substance abuse drives, Disha app enrollment."
+    }
+  },
+  {
+    "code": "GS-PAD-05",
+    "name": "Vanabhasingi Grama Sachivalayam",
+    "mandal": "Paderu",
+    "headquarter": "Vanabhasingi",
+    "population": "2,980",
+    "households": "670",
+    "mappedVillages": [
+      "Vanabhasingi",
+      "Chinamuluru",
+      "Boddaputtu",
+      "Meduru",
+      "Lova",
+      "Pedagaruvu"
+    ],
+    "wed": {
+      "name": "Sri L. Prasad",
+      "phone": "+91 94909 57241",
+      "email": "wed-vanabhasingi@ap.gov.in",
+      "role": "Hostel student attendance monitoring, transport allowance disbursement, academic support."
+    },
+    "ps": {
+      "name": "Sri S. Ramana",
+      "phone": "+91 94909 57242",
+      "role": "Village development works, NREGS coordination, civic sanitation."
+    },
+    "vro": {
+      "name": "Sri M. Krishnamurthy",
+      "phone": "+91 94909 57243",
+      "role": "Tribal land records verification, patta distribution follow-ups."
+    },
+    "anm": {
+      "name": "Smt. T. Satyavathi, ANM",
+      "phone": "+91 94909 57244",
+      "role": "Maternal and child healthcare, village clinic diagnostic tests."
+    },
+    "mahilaPolice": {
+      "name": "Kum. N. Swathi",
+      "phone": "+91 94909 57245",
+      "role": "Safety monitoring on school roads, village dispute conciliation."
+    }
+  },
+  {
+    "code": "GS-ARK-01",
+    "name": "Araku Central Sachivalayam",
+    "mandal": "Araku Valley",
+    "headquarter": "Araku",
+    "population": "7,400",
+    "households": "1,750",
+    "mappedVillages": [
+      "Araku",
+      "Ravvalaguda",
+      "Gandhinagar",
+      "Bosubeda",
+      "Madala",
+      "Labburu"
+    ],
+    "wed": {
+      "name": "Sri P. Somasekhar",
+      "phone": "+91 94909 57251",
+      "email": "wed-aralucentral@ap.gov.in",
+      "role": "Tribal Welfare Ashram school biometrics, Jagananna Vidya Deevena scholarship verification, hostel warden liaison."
+    },
+    "ps": {
+      "name": "Sri K. Venkataramana",
+      "phone": "+91 94909 57252",
+      "role": "Tourist zone civic amenities, waste management, municipal-standard water supply."
+    },
+    "vro": {
+      "name": "Sri Ch. Prasad",
+      "phone": "+91 94909 57253",
+      "role": "Revenue certifications, Land Transfer Regulation (LTR 1/70) vigilance, commercial lease audits."
+    },
+    "anm": {
+      "name": "Smt. K. Jayaprada, ANM",
+      "phone": "+91 94909 57254",
+      "role": "Araku health surveillance, student dental and general hygiene clinics."
+    },
+    "mahilaPolice": {
+      "name": "Kum. S. Uma",
+      "phone": "+91 94909 57255",
+      "role": "Tourist hub women protection, student travel safety, emergency helplines."
+    }
+  },
+  {
+    "code": "GS-ARK-02",
+    "name": "Sunkarametta Grama Sachivalayam",
+    "mandal": "Araku Valley",
+    "headquarter": "Sunkarametta",
+    "population": "3,650",
+    "households": "810",
+    "mappedVillages": [
+      "Sunkarametta",
+      "Guntaseema",
+      "Tholam",
+      "Malivalasa",
+      "Kothuru",
+      "Pothangi"
+    ],
+    "wed": {
+      "name": "Sri D. Suresh Babu",
+      "phone": "+91 94909 57261",
+      "email": "wed-sunkarametta@ap.gov.in",
+      "role": "High school attendance supervision, monitoring mid-day meal quality, tribal student transport aid."
+    },
+    "ps": {
+      "name": "Sri B. Trinadha Rao",
+      "phone": "+91 94909 57262",
+      "role": "Ghat road hamlet water distribution, streetlight repairs, sanitation drives."
+    },
+    "vro": {
+      "name": "Sri K. Demudu",
+      "phone": "+91 94909 57263",
+      "role": "Agricultural land records, coffee plantation ownership checks, RoFR titles."
+    },
+    "anm": {
+      "name": "Smt. G. Radha, ANM",
+      "phone": "+91 94909 57264",
+      "role": "High-altitude health clinic, snakebite antivenom availability, seasonal flu screening."
+    },
+    "mahilaPolice": {
+      "name": "Kum. R. Pushpa",
+      "phone": "+91 94909 57265",
+      "role": "Hostel security, child welfare coordination, anti-harassment vigilance."
+    }
+  },
+  {
+    "code": "GS-ARK-03",
+    "name": "Padmapuram Grama Sachivalayam",
+    "mandal": "Araku Valley",
+    "headquarter": "Padmapuram",
+    "population": "4,150",
+    "households": "920",
+    "mappedVillages": [
+      "Padmapuram",
+      "Malaguda",
+      "Kothavalasa",
+      "Kothaguda",
+      "Cheepuruguda",
+      "Boriguda"
+    ],
+    "wed": {
+      "name": "Smt. M. Geetha",
+      "phone": "+91 94909 57271",
+      "email": "wed-padmapuram@ap.gov.in",
+      "role": "Student scholarships verification, monitoring dropouts, biometric attendance synchronization."
+    },
+    "ps": {
+      "name": "Sri V. Mohan Rao",
+      "phone": "+91 94909 57272",
+      "role": "Tourism zone eco-sanitation, garden vicinity civic amenities, drainage."
+    },
+    "vro": {
+      "name": "Sri J. Nageswara Rao",
+      "phone": "+91 94909 57273",
+      "role": "Panchayat revenue boundary records, issuing community and domicile certificates."
+    },
+    "anm": {
+      "name": "Smt. L. Bharathi, ANM",
+      "phone": "+91 94909 57274",
+      "role": "Health checkups for children, hemoglobin testing for anemia in tribal schools."
+    },
+    "mahilaPolice": {
+      "name": "Kum. P. Saraswathi",
+      "phone": "+91 94909 57275",
+      "role": "Safety of tribal girls, child labor prevention, emergency helpline response."
+    }
+  },
+  {
+    "code": "GS-ARK-04",
+    "name": "Madagada Grama Sachivalayam",
+    "mandal": "Araku Valley",
+    "headquarter": "Madagada",
+    "population": "3,300",
+    "households": "740",
+    "mappedVillages": [
+      "Madagada",
+      "Chittempadu",
+      "Golluru",
+      "Chinna Labudu",
+      "Peda Labudu",
+      "Buriga"
+    ],
+    "wed": {
+      "name": "Sri G. Srinivas",
+      "phone": "+91 94909 57281",
+      "email": "wed-madagada@ap.gov.in",
+      "role": "Welfare scheme disbursement, tribal residential school attendance tracking, Vasathi Deevena."
+    },
+    "ps": {
+      "name": "Sri S. Appalaraju",
+      "phone": "+91 94909 57282",
+      "role": "Water filter plant upkeep, CC road works, garbage disposal in agency hamlets."
+    },
+    "vro": {
+      "name": "Sri M. Ramarao",
+      "phone": "+91 94909 57283",
+      "role": "Survey of podu lands, revenue certifications, land disputes conciliation."
+    },
+    "anm": {
+      "name": "Smt. Y. Kumari, ANM",
+      "phone": "+91 94909 57284",
+      "role": "Immunization tracking, prenatal health care, school health cards."
+    },
+    "mahilaPolice": {
+      "name": "Kum. K. Varalakshmi",
+      "phone": "+91 94909 57285",
+      "role": "Protection against domestic violence, student counseling in remote settlements."
+    }
+  },
+  {
+    "code": "GS-ANA-01",
+    "name": "Borra Caves Grama Sachivalayam",
+    "mandal": "Ananthagiri",
+    "headquarter": "Borra",
+    "population": "3,890",
+    "households": "870",
+    "mappedVillages": [
+      "Borra",
+      "Gupteswaram",
+      "Katiki Waterfalls",
+      "Kotturu",
+      "Chilakalagadda",
+      "Pedaguda"
+    ],
+    "wed": {
+      "name": "Sri B. Rajesh Kumar",
+      "phone": "+91 94909 57291",
+      "email": "wed-borracaves@ap.gov.in",
+      "role": "Hostel student attendance monitoring, welfare scholarship clearance, tribal education counseling."
+    },
+    "ps": {
+      "name": "Sri M. Appanna",
+      "phone": "+91 94909 57292",
+      "role": "Borra tourist zone sanitation, solid waste management, drinking water distribution."
+    },
+    "vro": {
+      "name": "Sri K. Somulu",
+      "phone": "+91 94909 57293",
+      "role": "Gosthani river basin revenue lands, 1/70 land regulations, RoFR certificates."
+    },
+    "anm": {
+      "name": "Smt. P. Nirmala, ANM",
+      "phone": "+91 94909 57294",
+      "role": "Village clinic operations, anti-venom and emergency first aid for trekkers and locals."
+    },
+    "mahilaPolice": {
+      "name": "Kum. T. Sandhya",
+      "phone": "+91 94909 57295",
+      "role": "Tourist zone safety, girl student security, 112 emergency response."
+    }
+  },
+  {
+    "code": "GS-ANA-02",
+    "name": "Ananthagiri Central Sachivalayam",
+    "mandal": "Ananthagiri",
+    "headquarter": "Ananthagiri",
+    "population": "4,600",
+    "households": "1,050",
+    "mappedVillages": [
+      "Ananthagiri",
+      "Gumma",
+      "Karriguda",
+      "Valasi",
+      "Pinakota North",
+      "Sivaramapuram"
+    ],
+    "wed": {
+      "name": "Sri K. Venkata Ramana",
+      "phone": "+91 94909 57301",
+      "email": "wed-ananthagiricentral@ap.gov.in",
+      "role": "Biometric attendance updates for Ananthagiri Govt Junior College, Jagananna Vidya Deevena approvals."
+    },
+    "ps": {
+      "name": "Sri C. Madhusudhan Rao",
+      "phone": "+91 94909 57302",
+      "role": "Grama Panchayat administration, drinking water supply, coffee plantation labor welfare."
+    },
+    "vro": {
+      "name": "Sri N. Govindarajulu",
+      "phone": "+91 94909 57303",
+      "role": "Land revenue collection, RoFR rights issuance, caste & income paperwork."
+    },
+    "anm": {
+      "name": "Smt. G. Sridevi, ANM",
+      "phone": "+91 94909 57304",
+      "role": "Primary health clinic, institutional delivery transport, adolescent health checks."
+    },
+    "mahilaPolice": {
+      "name": "Kum. S. Kalyani",
+      "phone": "+91 94909 57305",
+      "role": "Hostel security audits, combating child marriage, helpline liaison."
+    }
+  },
+  {
+    "code": "GS-ANA-03",
+    "name": "Tokuru Grama Sachivalayam",
+    "mandal": "Ananthagiri",
+    "headquarter": "Tokuru",
+    "population": "2,840",
+    "households": "640",
+    "mappedVillages": [
+      "Tokuru",
+      "Pedabidda",
+      "Chinnabidda",
+      "Kithalangi",
+      "Boddaguda",
+      "Gorapur"
+    ],
+    "wed": {
+      "name": "Kum. R. Manjula",
+      "phone": "+91 94909 57311",
+      "email": "wed-tokuru@ap.gov.in",
+      "role": "Primary school attendance monitoring, Vasathi Deevena lodgings verification."
+    },
+    "ps": {
+      "name": "Sri P. Bangarayya",
+      "phone": "+91 94909 57312",
+      "role": "Panchayat civic upkeep, solar lighting, rainwater conservation works."
+    },
+    "vro": {
+      "name": "Sri B. Jagannadham",
+      "phone": "+91 94909 57313",
+      "role": "Agency land boundary verification, protection of tribal ownership rights."
+    },
+    "anm": {
+      "name": "Smt. D. Chandrakala, ANM",
+      "phone": "+91 94909 57314",
+      "role": "Immunization drives, fever survey in remote tribal habitations."
+    },
+    "mahilaPolice": {
+      "name": "Kum. V. Bhavani",
+      "phone": "+91 94909 57315",
+      "role": "Village dispute mediation, safety awareness for high school girls."
+    }
+  },
+  {
+    "code": "GS-DUM-01",
+    "name": "Dumbriguda Central Sachivalayam",
+    "mandal": "Dumbriguda",
+    "headquarter": "Dumbriguda",
+    "population": "5,120",
+    "households": "1,180",
+    "mappedVillages": [
+      "Dumbriguda",
+      "Chaparai",
+      "Sagulu",
+      "Kollaput",
+      "Boddaputtu",
+      "Guntaguda"
+    ],
+    "wed": {
+      "name": "Sri Ch. Nageswara Rao",
+      "phone": "+91 94909 57321",
+      "email": "wed-dumbrigudacentral@ap.gov.in",
+      "role": "Hostel admissions verification, biometric attendance reconciliation, Vidya Deevena tracking."
+    },
+    "ps": {
+      "name": "Sri S. Venkateswarlu",
+      "phone": "+91 94909 57322",
+      "role": "Chaparai tourist spot cleanliness, village drinking water, drainage maintenance."
+    },
+    "vro": {
+      "name": "Sri M. Ramu",
+      "phone": "+91 94909 57323",
+      "role": "Forest rights documentation, verifying tribal caste credentials for scholarship candidates."
+    },
+    "anm": {
+      "name": "Smt. P. Lakshmi, ANM",
+      "phone": "+91 94909 57324",
+      "role": "Weekly health camp in Chaparai area, malaria rapid diagnostics, nutritional packets."
+    },
+    "mahilaPolice": {
+      "name": "Kum. L. Padmaja",
+      "phone": "+91 94909 57325",
+      "role": "Chaparai tourist safety, student protection, women emergency reporting."
+    }
+  },
+  {
+    "code": "GS-DUM-02",
+    "name": "Kinchumanda Grama Sachivalayam",
+    "mandal": "Dumbriguda",
+    "headquarter": "Kinchumanda",
+    "population": "3,410",
+    "households": "760",
+    "mappedVillages": [
+      "Kinchumanda",
+      "Gasaba",
+      "Rangasila",
+      "Kandrum",
+      "Malivalasa",
+      "Badamputtu"
+    ],
+    "wed": {
+      "name": "Sri T. Appala Swamy",
+      "phone": "+91 94909 57331",
+      "email": "wed-kinchumanda@ap.gov.in",
+      "role": "Student welfare grants, hostel biometric verification, mid-day meal quality audit."
+    },
+    "ps": {
+      "name": "Sri K. Gurunadham",
+      "phone": "+91 94909 57332",
+      "role": "Civic sanitation, Jal Jeevan Mission pipe connectivity, road repairs."
+    },
+    "vro": {
+      "name": "Sri P. Trinadha Rao",
+      "phone": "+91 94909 57333",
+      "role": "Agency adangal updates, RoFR title deeds distribution, 1/70 compliance."
+    },
+    "anm": {
+      "name": "Smt. G. Sarada, ANM",
+      "phone": "+91 94909 57334",
+      "role": "Primary care clinic, anemia screening for adolescent students, routine vaccination."
+    },
+    "mahilaPolice": {
+      "name": "Kum. K. Madhavi",
+      "phone": "+91 94909 57335",
+      "role": "Community vigilance, prevention of early marriage, girls' helpline monitoring."
+    }
+  },
+  {
+    "code": "GS-DUM-03",
+    "name": "Kilagada Grama Sachivalayam",
+    "mandal": "Dumbriguda",
+    "headquarter": "Kilagada",
+    "population": "2,950",
+    "households": "660",
+    "mappedVillages": [
+      "Kilagada",
+      "Gondivalasa",
+      "Pedapadmapuram",
+      "Badamputtu",
+      "Gannela",
+      "Dallapalle"
+    ],
+    "wed": {
+      "name": "Smt. B. Swarna Latha",
+      "phone": "+91 94909 57341",
+      "email": "wed-kilagada@ap.gov.in",
+      "role": "Monitoring tribal student attendance at Girijan ashram high schools, scholarship approvals."
+    },
+    "ps": {
+      "name": "Sri N. Prabhakara Rao",
+      "phone": "+91 94909 57342",
+      "role": "Water reservoir maintenance, village hygiene, street lighting."
+    },
+    "vro": {
+      "name": "Sri D. Satyam",
+      "phone": "+91 94909 57343",
+      "role": "Tribal land records verification, issuance of nativity and integrated certificates."
+    },
+    "anm": {
+      "name": "Smt. V. Anuradha, ANM",
+      "phone": "+91 94909 57344",
+      "role": "Village clinic diagnostics, fever surveillance, maternal wellness programs."
+    },
+    "mahilaPolice": {
+      "name": "Kum. R. Sandhya",
+      "phone": "+91 94909 57345",
+      "role": "Student counseling, anti-ragging support, women safety helpline coordination."
+    }
+  },
+  {
+    "code": "GS-HUK-01",
+    "name": "Hukumpeta Central Sachivalayam",
+    "mandal": "Hukumpeta",
+    "headquarter": "Hukumpeta",
+    "population": "4,850",
+    "households": "1,100",
+    "mappedVillages": [
+      "Hukumpeta",
+      "Bakuru Road",
+      "Mattam",
+      "Pedaguda",
+      "Pathakota",
+      "Seethagunta"
+    ],
+    "wed": {
+      "name": "Sri M. Venkatesh",
+      "phone": "+91 94909 57351",
+      "email": "wed-hukumpetacentral@ap.gov.in",
+      "role": "Hukumpeta Junior College & Ashram school attendance management, scholarship paperwork."
+    },
+    "ps": {
+      "name": "Sri P. Ramachandra Rao",
+      "phone": "+91 94909 57352",
+      "role": "Mandal HQ Gram Panchayat governance, drinking water management, sanitation."
+    },
+    "vro": {
+      "name": "Sri S. Demudu",
+      "phone": "+91 94909 57353",
+      "role": "Panchayat land surveys, tribal occupancy rights, issuing legal heir certificates."
+    },
+    "anm": {
+      "name": "Smt. T. Satyavathi, ANM",
+      "phone": "+91 94909 57354",
+      "role": "Health checkups for hostel students, iron supplementation, malaria testing."
+    },
+    "mahilaPolice": {
+      "name": "Kum. M. Sailaja",
+      "phone": "+91 94909 57355",
+      "role": "Hostel security visits, Disha app awareness, school student safety."
+    }
+  },
+  {
+    "code": "GS-HUK-02",
+    "name": "Bakuru Grama Sachivalayam",
+    "mandal": "Hukumpeta",
+    "headquarter": "Bakuru",
+    "population": "3,250",
+    "households": "720",
+    "mappedVillages": [
+      "Bakuru",
+      "Thadigiri",
+      "Gunjiguda",
+      "Sangada",
+      "Chinnagaruvu",
+      "Buriga"
+    ],
+    "wed": {
+      "name": "Sri D. Kameswara Rao",
+      "phone": "+91 94909 57361",
+      "email": "wed-bakuru@ap.gov.in",
+      "role": "Daily biometric attendance audit, Vasathi Deevena lodging confirmation, student retention."
+    },
+    "ps": {
+      "name": "Sri G. Suri Babu",
+      "phone": "+91 94909 57362",
+      "role": "Drinking water borewell repairs, village drain cleaning, sanitation oversight."
+    },
+    "vro": {
+      "name": "Sri K. Apparao",
+      "phone": "+91 94909 57363",
+      "role": "Forest land mapping, verification of resident tribal certificates."
+    },
+    "anm": {
+      "name": "Smt. K. Lalitha, ANM",
+      "phone": "+91 94909 57364",
+      "role": "Clinic care, immunization sessions, tracking health of pregnant tribal mothers."
+    },
+    "mahilaPolice": {
+      "name": "Kum. S. Sujatha",
+      "phone": "+91 94909 57365",
+      "role": "Child protection, girl student support, monitoring remote village pathways."
+    }
+  },
+  {
+    "code": "GS-HUK-03",
+    "name": "Mattam Grama Sachivalayam",
+    "mandal": "Hukumpeta",
+    "headquarter": "Mattam",
+    "population": "2,780",
+    "households": "610",
+    "mappedVillages": [
+      "Mattam",
+      "Teerthalu",
+      "Chinnaguda",
+      "Kongaputtu",
+      "Valasagedda",
+      "Gondi"
+    ],
+    "wed": {
+      "name": "Kum. G. Hemalatha",
+      "phone": "+91 94909 57371",
+      "email": "wed-mattam@ap.gov.in",
+      "role": "Ashram school attendance monitoring, distribution of school supplies and uniforms."
+    },
+    "ps": {
+      "name": "Sri R. Simhachalam",
+      "phone": "+91 94909 57372",
+      "role": "Panchayat development schemes, rural employment guarantee works."
+    },
+    "vro": {
+      "name": "Sri Ch. Malleswara Rao",
+      "phone": "+91 94909 57373",
+      "role": "Adangal revenue entries, RoFR patta boundary resolution."
+    },
+    "anm": {
+      "name": "Smt. N. Padma, ANM",
+      "phone": "+91 94909 57374",
+      "role": "Village clinic fever clinic, pulse polio coordination, adolescent health."
+    },
+    "mahilaPolice": {
+      "name": "Kum. B. Renuka",
+      "phone": "+91 94909 57375",
+      "role": "Grievance management, anti-ragging support, women safety helpline."
+    }
+  },
+  {
+    "code": "GS-PED-01",
+    "name": "Pedabayalu Central Sachivalayam",
+    "mandal": "Pedabayalu",
+    "headquarter": "Pedabayalu",
+    "population": "4,620",
+    "households": "1,040",
+    "mappedVillages": [
+      "Pedabayalu",
+      "Gomangi Road",
+      "Jangaridi",
+      "Rudraram",
+      "Seekari",
+      "Boddaputtu"
+    ],
+    "wed": {
+      "name": "Sri V. Mohan Babu",
+      "phone": "+91 94909 57381",
+      "email": "wed-pedabayalucentral@ap.gov.in",
+      "role": "Biometric attendance updates for tribal schools, Jagananna Vidya Deevena tracking."
+    },
+    "ps": {
+      "name": "Sri S. Demudu",
+      "phone": "+91 94909 57382",
+      "role": "Panchayat water pipelines, sanitation drives, village infrastructure."
+    },
+    "vro": {
+      "name": "Sri K. Somasekhar",
+      "phone": "+91 94909 57383",
+      "role": "1/70 land protection, RoFR community forest rights, issuing certificates."
+    },
+    "anm": {
+      "name": "Smt. M. Saraswathi, ANM",
+      "phone": "+91 94909 57384",
+      "role": "High-risk pregnancy care, seasonal malaria screening, student health logs."
+    },
+    "mahilaPolice": {
+      "name": "Kum. T. Vijaya",
+      "phone": "+91 94909 57385",
+      "role": "Student safety, community policing in weekly tribal shandies (haats)."
+    }
+  },
+  {
+    "code": "GS-PED-02",
+    "name": "Gomangi Grama Sachivalayam",
+    "mandal": "Pedabayalu",
+    "headquarter": "Gomangi",
+    "population": "3,110",
+    "households": "690",
+    "mappedVillages": [
+      "Gomangi",
+      "Boddaputtu",
+      "Lingeti",
+      "Thumpada",
+      "Chittempadu",
+      "Kondaguda"
+    ],
+    "wed": {
+      "name": "Sri P. Sriramulu",
+      "phone": "+91 94909 57391",
+      "email": "wed-gomangi@ap.gov.in",
+      "role": "Tribal student attendance verification, hostel admission assistance, welfare grants."
+    },
+    "ps": {
+      "name": "Sri G. Nagesh",
+      "phone": "+91 94909 57392",
+      "role": "Village sanitation, gravity flow water scheme repairs, NREGS payments."
+    },
+    "vro": {
+      "name": "Sri T. Appanna",
+      "phone": "+91 94909 57393",
+      "role": "Land revenue surveys, verifying resident tribal records for admissions."
+    },
+    "anm": {
+      "name": "Smt. S. Lakshmi, ANM",
+      "phone": "+91 94909 57394",
+      "role": "Village clinic medicines dispensing, maternal care, child nutrition."
+    },
+    "mahilaPolice": {
+      "name": "Kum. K. Uma",
+      "phone": "+91 94909 57395",
+      "role": "Safety of tribal school students, domestic dispute conciliation."
+    }
+  },
+  {
+    "code": "GS-PED-03",
+    "name": "Aradakota Grama Sachivalayam",
+    "mandal": "Pedabayalu",
+    "headquarter": "Aradakota",
+    "population": "2,890",
+    "households": "630",
+    "mappedVillages": [
+      "Aradakota",
+      "Bheemaram",
+      "Korrapalli",
+      "Vanthala",
+      "Cheedipalem",
+      "Bangarumetta"
+    ],
+    "wed": {
+      "name": "Sri K. Lakshman Rao",
+      "phone": "+91 94909 57401",
+      "email": "wed-aradakota@ap.gov.in",
+      "role": "Monitoring student attendance in remote settlements, Vasathi Deevena lodging confirmation."
+    },
+    "ps": {
+      "name": "Sri M. Jagannadha Rao",
+      "phone": "+91 94909 57402",
+      "role": "Panchayat civic amenities, community hall maintenance, solar lighting."
+    },
+    "vro": {
+      "name": "Sri B. Sanyasirao",
+      "phone": "+91 94909 57403",
+      "role": "RoFR individual pattas, revenue record verification."
+    },
+    "anm": {
+      "name": "Smt. R. Santhoshi, ANM",
+      "phone": "+91 94909 57404",
+      "role": "Village clinic primary care, anti-malaria spraying follow-ups."
+    },
+    "mahilaPolice": {
+      "name": "Kum. P. Deepa",
+      "phone": "+91 94909 57405",
+      "role": "Women empowerment, girl child education counseling."
+    }
+  },
+  {
+    "code": "GS-MUN-01",
+    "name": "Munchingiputtu Central Sachivalayam",
+    "mandal": "Munchingiputtu",
+    "headquarter": "Munchingiputtu",
+    "population": "5,350",
+    "households": "1,220",
+    "mappedVillages": [
+      "Munchingiputtu",
+      "Jolaput Road",
+      "Sujanakota Junction",
+      "Onakadelli Border",
+      "Padalapadu",
+      "Burugupadu"
+    ],
+    "wed": {
+      "name": "Sri S. Dharma Rao",
+      "phone": "+91 94909 57411",
+      "email": "wed-munchingiputtucentral@ap.gov.in",
+      "role": "Border agency student attendance verification, inter-state tribal student verification, welfare aid."
+    },
+    "ps": {
+      "name": "Sri K. Apparao",
+      "phone": "+91 94909 57412",
+      "role": "Mandal HQ civic works, solid waste management, drinking water supply."
+    },
+    "vro": {
+      "name": "Sri M. Somulu",
+      "phone": "+91 94909 57413",
+      "role": "Border area land records, 1/70 land alienation enforcement, RoFR documentation."
+    },
+    "anm": {
+      "name": "Smt. G. Vani, ANM",
+      "phone": "+91 94909 57414",
+      "role": "CHC liaison, student infectious disease screening, maternity ambulance."
+    },
+    "mahilaPolice": {
+      "name": "Kum. A. Bharathi",
+      "phone": "+91 94909 57415",
+      "role": "Border checkpost vigilance, child trafficking prevention, Disha response."
+    }
+  },
+  {
+    "code": "GS-MUN-02",
+    "name": "Jolaput Grama Sachivalayam",
+    "mandal": "Munchingiputtu",
+    "headquarter": "Jolaput",
+    "population": "3,820",
+    "households": "860",
+    "mappedVillages": [
+      "Jolaput",
+      "Machkund Colony",
+      "Mattaguda",
+      "Cheepurupalli",
+      "Konam",
+      "Sangam"
+    ],
+    "wed": {
+      "name": "Sri T. Satyanarayana",
+      "phone": "+91 94909 57421",
+      "email": "wed-jolaput@ap.gov.in",
+      "role": "Hydro project colony student attendance, Jagananna Vidya Deevena tracking, hostel biometrics."
+    },
+    "ps": {
+      "name": "Sri P. Govinda Rao",
+      "phone": "+91 94909 57422",
+      "role": "Hydro dam colony civic amenities, water pipeline maintenance, lighting."
+    },
+    "vro": {
+      "name": "Sri B. Venkanna",
+      "phone": "+91 94909 57423",
+      "role": "Dam submergence land rehabilitation records, issuing certificates."
+    },
+    "anm": {
+      "name": "Smt. K. Subhadra, ANM",
+      "phone": "+91 94909 57424",
+      "role": "Machkund basin health clinic, waterborne disease prevention, vaccination."
+    },
+    "mahilaPolice": {
+      "name": "Kum. M. Lavanya",
+      "phone": "+91 94909 57425",
+      "role": "Inter-state border security, student transit safety, emergency helpline."
+    }
+  },
+  {
+    "code": "GS-MUN-03",
+    "name": "Sujanakota Grama Sachivalayam",
+    "mandal": "Munchingiputtu",
+    "headquarter": "Sujanakota",
+    "population": "2,740",
+    "households": "610",
+    "mappedVillages": [
+      "Sujanakota",
+      "Bompodu",
+      "Bodaputtu",
+      "Vanjangipadu",
+      "Barasingi",
+      "Thalanguda"
+    ],
+    "wed": {
+      "name": "Sri M. Ramu",
+      "phone": "+91 94909 57431",
+      "email": "wed-sujanakota@ap.gov.in",
+      "role": "Tracking student enrollment in tribal hamlets, mid-day meal verification."
+    },
+    "ps": {
+      "name": "Sri S. Kameswara Rao",
+      "phone": "+91 94909 57432",
+      "role": "Panchayat administration, borewell maintenance, rural track clearance."
+    },
+    "vro": {
+      "name": "Sri D. Trinadha",
+      "phone": "+91 94909 57433",
+      "role": "Forest rights documentation, verifying tribal caste status."
+    },
+    "anm": {
+      "name": "Smt. P. Mary, ANM",
+      "phone": "+91 94909 57434",
+      "role": "Primary care, malaria rapid testing, child nutrition counseling."
+    },
+    "mahilaPolice": {
+      "name": "Kum. T. Rajeswari",
+      "phone": "+91 94909 57435",
+      "role": "Village women safety, reporting illicit brewing, student counseling."
+    }
+  },
+  {
+    "code": "GS-GMD-01",
+    "name": "G. Madugula Central Sachivalayam",
+    "mandal": "G. Madugula",
+    "headquarter": "G. Madugula",
+    "population": "5,450",
+    "households": "1,240",
+    "mappedVillages": [
+      "G. Madugula",
+      "Solabham",
+      "Nurmati Border",
+      "Vanchula",
+      "Bheemavaram",
+      "Chinamadugula"
+    ],
+    "wed": {
+      "name": "Sri V. Jagannadha Rao",
+      "phone": "+91 94909 57441",
+      "email": "wed-gmadugulacentral@ap.gov.in",
+      "role": "Ashram school attendance monitoring, Vidya Deevena tracking, student hostel admissions."
+    },
+    "ps": {
+      "name": "Sri K. Trinadha Rao",
+      "phone": "+91 94909 57442",
+      "role": "Mandal HQ civic services, water storage tanks, street cleanliness, NREGS."
+    },
+    "vro": {
+      "name": "Sri P. Sanyasirao",
+      "phone": "+91 94909 57443",
+      "role": "Revenue records, 1/70 land act vigilance, tribal ownership patta mutations."
+    },
+    "anm": {
+      "name": "Smt. M. Anasuya, ANM",
+      "phone": "+91 94909 57444",
+      "role": "CHC hospital coordination, student vision and dental screenings."
+    },
+    "mahilaPolice": {
+      "name": "Kum. S. Bhavani",
+      "phone": "+91 94909 57445",
+      "role": "Hostel security audits, counseling for adolescent girls, Disha assistance."
+    }
+  },
+  {
+    "code": "GS-GMD-02",
+    "name": "Nurmati (Vanjangi Hills) Sachivalayam",
+    "mandal": "G. Madugula",
+    "headquarter": "Nurmati",
+    "population": "3,520",
+    "households": "780",
+    "mappedVillages": [
+      "Nurmati",
+      "Vanjangi",
+      "Kodingipadu",
+      "Bodalanka",
+      "Pedaguda",
+      "Meghala Hills"
+    ],
+    "wed": {
+      "name": "Sri Ch. Suresh Kumar",
+      "phone": "+91 94909 57451",
+      "email": "wed-nurmati@ap.gov.in",
+      "role": "High-altitude student attendance supervision, Vasathi Deevena lodging confirmation."
+    },
+    "ps": {
+      "name": "Sri G. Venkata Rao",
+      "phone": "+91 94909 57452",
+      "role": "Vanjangi cloud hills tourist civic cleanliness, drinking water distribution."
+    },
+    "vro": {
+      "name": "Sri M. Appala Naidu",
+      "phone": "+91 94909 57453",
+      "role": "Horticulture land mapping, coffee plantation land verification, RoFR titles."
+    },
+    "anm": {
+      "name": "Smt. K. Sunitha, ANM",
+      "phone": "+91 94909 57454",
+      "role": "Hill-top village clinic, anti-snake venom availability, seasonal fever testing."
+    },
+    "mahilaPolice": {
+      "name": "Kum. P. Geetha",
+      "phone": "+91 94909 57455",
+      "role": "Vanjangi viewpoint safety, child welfare monitoring, emergency 112 calls."
+    }
+  },
+  {
+    "code": "GS-GMD-03",
+    "name": "Solabham Grama Sachivalayam",
+    "mandal": "G. Madugula",
+    "headquarter": "Solabham",
+    "population": "2,680",
+    "households": "590",
+    "mappedVillages": [
+      "Solabham",
+      "Singarbha",
+      "Boddagondi",
+      "Pulusumamidi",
+      "Kinchumanda",
+      "Kothapalli"
+    ],
+    "wed": {
+      "name": "Sri T. Prasad",
+      "phone": "+91 94909 57461",
+      "email": "wed-solabham@ap.gov.in",
+      "role": "Tribal education schemes, checking mid-day meal quality, student attendance logs."
+    },
+    "ps": {
+      "name": "Sri D. Satyanarayana",
+      "phone": "+91 94909 57462",
+      "role": "Panchayat governance, borewell operations, road repairs under tribal sub-plan."
+    },
+    "vro": {
+      "name": "Sri S. Ramarao",
+      "phone": "+91 94909 57463",
+      "role": "Land title records, resolving podu land disputes."
+    },
+    "anm": {
+      "name": "Smt. R. Dhanalakshmi, ANM",
+      "phone": "+91 94909 57464",
+      "role": "Primary immunization, maternal nutrition, health cards."
+    },
+    "mahilaPolice": {
+      "name": "Kum. N. Sailaja",
+      "phone": "+91 94909 57465",
+      "role": "Community mediation, student safety during morning school commutes."
+    }
+  },
+  {
+    "code": "GS-CHNT-01",
+    "name": "Chintapalli Central Sachivalayam",
+    "mandal": "Chintapalli",
+    "headquarter": "Chintapalli",
+    "population": "6,400",
+    "households": "1,480",
+    "mappedVillages": [
+      "Chintapalli",
+      "Agricultural Research Station",
+      "Balapam",
+      "Kothavuru",
+      "Busiguda",
+      "Kudumulapadu"
+    ],
+    "wed": {
+      "name": "Sri K. Venkata Subba Rao",
+      "phone": "+91 94909 57471",
+      "email": "wed-chintapallicentral@ap.gov.in",
+      "role": "Supervision of biometric attendance in Chintapalli degree & polytechnic colleges, Jagananna Vidya Deevena."
+    },
+    "ps": {
+      "name": "Sri M. Sambasiva Rao",
+      "phone": "+91 94909 57472",
+      "role": "Mandal HQ civic administration, water filtration plants, sanitation oversight."
+    },
+    "vro": {
+      "name": "Sri S. Sanyasi Rao",
+      "phone": "+91 94909 57473",
+      "role": "1/70 land act protection, revenue adangal records, issuing caste/community certificates."
+    },
+    "anm": {
+      "name": "Smt. T. Subhashini, ANM",
+      "phone": "+91 94909 57474",
+      "role": "Area Hospital liaison, health checkups in residential tribal hostels."
+    },
+    "mahilaPolice": {
+      "name": "Kum. D. Roja",
+      "phone": "+91 94909 57475",
+      "role": "College campus anti-ragging vigilance, student helpline, Disha protection."
+    }
+  },
+  {
+    "code": "GS-CHNT-02",
+    "name": "Lambasingi (Kashmir of AP) Sachivalayam",
+    "mandal": "Chintapalli",
+    "headquarter": "Lambasingi",
+    "population": "4,200",
+    "households": "950",
+    "mappedVillages": [
+      "Lambasingi (Cheruvula Venam)",
+      "Bodakondamma",
+      "Appannapalem",
+      "Chinnarajupakalu",
+      "Pedarajupakalu",
+      "Korukonda"
+    ],
+    "wed": {
+      "name": "Sri B. Anand Kumar",
+      "phone": "+91 94909 57481",
+      "email": "wed-lambasingi@ap.gov.in",
+      "role": "Sub-zero climate student welfare, attendance monitoring at Lambasingi High School, winter clothing grants."
+    },
+    "ps": {
+      "name": "Sri P. Kondalarao",
+      "phone": "+91 94909 57482",
+      "role": "Eco-tourism hub civic amenities, night lighting, waste disposal, continuous water supply."
+    },
+    "vro": {
+      "name": "Sri G. Appalaraju",
+      "phone": "+91 94909 57483",
+      "role": "Commercial resort land survey, checking 1/70 land restrictions, RoFR forest pattas."
+    },
+    "anm": {
+      "name": "Smt. S. Padma, ANM",
+      "phone": "+91 94909 57484",
+      "role": "Cold-wave health clinics, asthma and hypothermia treatment, emergency first aid."
+    },
+    "mahilaPolice": {
+      "name": "Kum. K. Divya",
+      "phone": "+91 94909 57485",
+      "role": "Tourist zone safety, girl student transit protection, anti-eve teasing drives."
+    }
+  },
+  {
+    "code": "GS-CHNT-03",
+    "name": "Tajangi Grama Sachivalayam",
+    "mandal": "Chintapalli",
+    "headquarter": "Tajangi",
+    "population": "3,100",
+    "households": "690",
+    "mappedVillages": [
+      "Tajangi",
+      "Sanyasamma Palem",
+      "Korukonda",
+      "Lakkavarapukota",
+      "Cheruvuru",
+      "Bennavaram"
+    ],
+    "wed": {
+      "name": "Sri G. Mahesh",
+      "phone": "+91 94909 57491",
+      "email": "wed-tajangi@ap.gov.in",
+      "role": "Reservoir catchment student attendance, scholarship tracking, mid-day meal verification."
+    },
+    "ps": {
+      "name": "Sri K. Somulu",
+      "phone": "+91 94909 57492",
+      "role": "Tajangi reservoir eco-zone sanitation, drinking water lines, solar street lights."
+    },
+    "vro": {
+      "name": "Sri Ch. Venkataramana",
+      "phone": "+91 94909 57493",
+      "role": "Catchment revenue land records, RoFR rights, issuing resident certificates."
+    },
+    "anm": {
+      "name": "Smt. M. Kanthamma, ANM",
+      "phone": "+91 94909 57494",
+      "role": "Village clinic operation, water contamination checks, maternal care."
+    },
+    "mahilaPolice": {
+      "name": "Kum. T. Sandhya",
+      "phone": "+91 94909 57495",
+      "role": "Tourism safety, child welfare monitoring, emergency assistance."
+    }
+  },
+  {
+    "code": "GS-CHNT-04",
+    "name": "Lothugedda Grama Sachivalayam",
+    "mandal": "Chintapalli",
+    "headquarter": "Lothugedda",
+    "population": "3,350",
+    "households": "740",
+    "mappedVillages": [
+      "Lothugedda",
+      "Komaravolu",
+      "Regallu",
+      "Pedagaruvu",
+      "Ramachandrapuram",
+      "Kudumulapadu"
+    ],
+    "wed": {
+      "name": "Sri P. Satyanarayana",
+      "phone": "+91 94909 57501",
+      "email": "wed-lothugedda@ap.gov.in",
+      "role": "Hostel student biometric audit, verifying Vasathi Deevena claims, school retention campaigns."
+    },
+    "ps": {
+      "name": "Sri S. Simhachalam",
+      "phone": "+91 94909 57502",
+      "role": "Panchayat civic maintenance, water pipelines, sanitation drives."
+    },
+    "vro": {
+      "name": "Sri D. Jagannadham",
+      "phone": "+91 94909 57503",
+      "role": "Forest land survey, revenue adangals, issuing community certificates."
+    },
+    "anm": {
+      "name": "Smt. G. Bhavani, ANM",
+      "phone": "+91 94909 57504",
+      "role": "Malaria eradication, immunization, village clinic diagnostic services."
+    },
+    "mahilaPolice": {
+      "name": "Kum. B. Sailaja",
+      "phone": "+91 94909 57505",
+      "role": "Safety of tribal girls, anti-child marriage vigilance, community counseling."
+    }
+  },
+  {
+    "code": "GS-GKV-01",
+    "name": "G.K. Veedhi Central Sachivalayam",
+    "mandal": "G.K. Veedhi",
+    "headquarter": "G.K. Veedhi",
+    "population": "5,200",
+    "households": "1,190",
+    "mappedVillages": [
+      "G.K. Veedhi",
+      "Sapparla Road",
+      "Darakonda Border",
+      "RV Nagar Junction",
+      "Sileru Road",
+      "Cheruvuru"
+    ],
+    "wed": {
+      "name": "Sri M. Surya Prakash",
+      "phone": "+91 94909 57511",
+      "email": "wed-gkveedhicentral@ap.gov.in",
+      "role": "Monitoring biometric attendance in G.K. Veedhi Govt Junior College and ashram hostels, Vidya Deevena tracking."
+    },
+    "ps": {
+      "name": "Sri P. Nageswara Rao",
+      "phone": "+91 94909 57512",
+      "role": "Mandal HQ civic administration, water filtration, drainage works, NREGS."
+    },
+    "vro": {
+      "name": "Sri K. Appala Naidu",
+      "phone": "+91 94909 57513",
+      "role": "1/70 land regulations enforcement, RoFR tribal pattas, revenue certifications."
+    },
+    "anm": {
+      "name": "Smt. T. Parvathi, ANM",
+      "phone": "+91 94909 57514",
+      "role": "PHC coordination, student health screening, rapid malaria testing."
+    },
+    "mahilaPolice": {
+      "name": "Kum. S. Kamala",
+      "phone": "+91 94909 57515",
+      "role": "Student safety, Disha helpline response, hostel security inspections."
+    }
+  },
+  {
+    "code": "GS-GKV-02",
+    "name": "Darakonda Grama Sachivalayam",
+    "mandal": "G.K. Veedhi",
+    "headquarter": "Darakonda",
+    "population": "3,480",
+    "households": "770",
+    "mappedVillages": [
+      "Darakonda",
+      "Pedavalasa",
+      "Kothaguda",
+      "Jerrila",
+      "Thummala",
+      "Gondi"
+    ],
+    "wed": {
+      "name": "Sri B. Venkatesh",
+      "phone": "+91 94909 57521",
+      "email": "wed-darakonda@ap.gov.in",
+      "role": "Tribal education schemes, checking mid-day meal quality, student attendance audits."
+    },
+    "ps": {
+      "name": "Sri G. Suri Babu",
+      "phone": "+91 94909 57522",
+      "role": "Gravity water supply, village solar electrification, road repairs."
+    },
+    "vro": {
+      "name": "Sri M. Demudu",
+      "phone": "+91 94909 57523",
+      "role": "Bauxite zone land rights protection, verifying tribal land occupancy."
+    },
+    "anm": {
+      "name": "Smt. K. Venkatalakshmi, ANM",
+      "phone": "+91 94909 57524",
+      "role": "Village clinic operations, fever control, maternal wellness."
+    },
+    "mahilaPolice": {
+      "name": "Kum. R. Uma",
+      "phone": "+91 94909 57525",
+      "role": "Community vigilance, student safety on forest tracks, counseling."
+    }
+  },
+  {
+    "code": "GS-GKV-03",
+    "name": "Sileru Hydro-Colony Sachivalayam",
+    "mandal": "G.K. Veedhi",
+    "headquarter": "Sileru",
+    "population": "4,600",
+    "households": "1,030",
+    "mappedVillages": [
+      "Sileru Hydro Colony",
+      "Mottuguda",
+      "Guntavada",
+      "Polluru",
+      "Dummukonda",
+      "Chintoor Border"
+    ],
+    "wed": {
+      "name": "Sri Ch. Ramakrishna",
+      "phone": "+91 94909 57531",
+      "email": "wed-sileru@ap.gov.in",
+      "role": "Power project area student attendance tracking, technical training enrollment, scholarship validation."
+    },
+    "ps": {
+      "name": "Sri S. Govinda Rao",
+      "phone": "+91 94909 57532",
+      "role": "Sileru river basin sanitation, water filtration, industrial zone civic hygiene."
+    },
+    "vro": {
+      "name": "Sri T. Sanyasirao",
+      "phone": "+91 94909 57533",
+      "role": "Inter-state border revenue records, land mutations, issuing certificates."
+    },
+    "anm": {
+      "name": "Smt. P. Sarojini, ANM",
+      "phone": "+91 94909 57534",
+      "role": "Industrial colony clinic, seasonal disease surveillance, student vaccination."
+    },
+    "mahilaPolice": {
+      "name": "Kum. M. Aruna",
+      "phone": "+91 94909 57535",
+      "role": "Border area women protection, night bus surveillance, student safety."
+    }
+  },
+  {
+    "code": "GS-GKV-04",
+    "name": "Sapparla Grama Sachivalayam",
+    "mandal": "G.K. Veedhi",
+    "headquarter": "Sapparla",
+    "population": "2,920",
+    "households": "650",
+    "mappedVillages": [
+      "Sapparla",
+      "Malavaram",
+      "Yerrabommala",
+      "Chinthakarra",
+      "Kondavanthala",
+      "Boddagandi"
+    ],
+    "wed": {
+      "name": "Sri P. Lakshmana Murthy",
+      "phone": "+91 94909 57541",
+      "email": "wed-sapparla@ap.gov.in",
+      "role": "Ashram school attendance monitoring, distribution of study kits, Vasathi Deevena."
+    },
+    "ps": {
+      "name": "Sri K. Trinadha",
+      "phone": "+91 94909 57542",
+      "role": "Panchayat development, drinking water tap connections, rural sanitation."
+    },
+    "vro": {
+      "name": "Sri S. Apparao",
+      "phone": "+91 94909 57543",
+      "role": "RoFR title deeds demarcation, protection of tribal farmland."
+    },
+    "anm": {
+      "name": "Smt. D. Kumari, ANM",
+      "phone": "+91 94909 57544",
+      "role": "Highland village clinic, child immunization, maternal nutrition."
+    },
+    "mahilaPolice": {
+      "name": "Kum. G. Satyavathi",
+      "phone": "+91 94909 57545",
+      "role": "Community dispute resolution, girl child education counseling."
+    }
+  },
+  {
+    "code": "GS-KOY-01",
+    "name": "Koyyuru Central Sachivalayam",
+    "mandal": "Koyyuru",
+    "headquarter": "Koyyuru",
+    "population": "5,800",
+    "households": "1,310",
+    "mappedVillages": [
+      "Koyyuru",
+      "Mampa Junction",
+      "Rajendrapalem Road",
+      "Downuru Border",
+      "Buddapadu",
+      "Revallu"
+    ],
+    "wed": {
+      "name": "Sri D. Someswara Rao",
+      "phone": "+91 94909 57551",
+      "email": "wed-koyyurucentral@ap.gov.in",
+      "role": "Biometric attendance updates for Koyyuru Govt Junior College, Jagananna Vidya Deevena tracking."
+    },
+    "ps": {
+      "name": "Sri M. Appalaraju",
+      "phone": "+91 94909 57552",
+      "role": "Mandal HQ civic administration, street drainage, public water supply."
+    },
+    "vro": {
+      "name": "Sri K. Sanyasirao",
+      "phone": "+91 94909 57553",
+      "role": "1/70 land act enforcement, checking non-tribal encroachments, RoFR titles."
+    },
+    "anm": {
+      "name": "Smt. S. Lakshmi Devi, ANM",
+      "phone": "+91 94909 57554",
+      "role": "PHC liaison, student medical records, screening for sickle cell anemia."
+    },
+    "mahilaPolice": {
+      "name": "Kum. T. Pushpa",
+      "phone": "+91 94909 57555",
+      "role": "Hostel security, Disha helpline coordination, student transit safety."
+    }
+  },
+  {
+    "code": "GS-KOY-02",
+    "name": "Downuru Grama Sachivalayam",
+    "mandal": "Koyyuru",
+    "headquarter": "Downuru",
+    "population": "3,600",
+    "households": "800",
+    "mappedVillages": [
+      "Downuru",
+      "Kakarapadu",
+      "Chittempadu",
+      "Golugonda Border",
+      "Budaralla",
+      "Singavaram"
+    ],
+    "wed": {
+      "name": "Sri G. Rambabu",
+      "phone": "+91 94909 57561",
+      "email": "wed-downuru@ap.gov.in",
+      "role": "Welfare scheme disbursement, tribal residential school attendance tracking, Vasathi Deevena."
+    },
+    "ps": {
+      "name": "Sri P. Venkatesh",
+      "phone": "+91 94909 57562",
+      "role": "Drinking water borewell repairs, village drain cleaning, sanitation oversight."
+    },
+    "vro": {
+      "name": "Sri B. Jagannadha Rao",
+      "phone": "+91 94909 57563",
+      "role": "Plains-agency border land surveys, verifying resident tribal certificates."
+    },
+    "anm": {
+      "name": "Smt. K. Parvathi, ANM",
+      "phone": "+91 94909 57564",
+      "role": "Village clinic operations, anti-malaria spraying, routine immunization."
+    },
+    "mahilaPolice": {
+      "name": "Kum. M. Swarna",
+      "phone": "+91 94909 57565",
+      "role": "Child welfare vigilance, prevention of child marriages, student helpline."
+    }
+  },
+  {
+    "code": "GS-KOY-03",
+    "name": "Mampa Grama Sachivalayam",
+    "mandal": "Koyyuru",
+    "headquarter": "Mampa",
+    "population": "3,150",
+    "households": "700",
+    "mappedVillages": [
+      "Mampa",
+      "Revallu",
+      "Kinigarthi",
+      "Sarabhannapalem",
+      "Kondagokira",
+      "Pedapadu"
+    ],
+    "wed": {
+      "name": "Sri S. Satyanarayana",
+      "phone": "+91 94909 57571",
+      "email": "wed-mampa@ap.gov.in",
+      "role": "Daily biometric attendance audit, Vasathi Deevena lodging confirmation, school dropouts prevention."
+    },
+    "ps": {
+      "name": "Sri Ch. Apparao",
+      "phone": "+91 94909 57572",
+      "role": "Panchayat water pipelines, sanitation drives, village infrastructure."
+    },
+    "vro": {
+      "name": "Sri M. Ramakrishna",
+      "phone": "+91 94909 57573",
+      "role": "RoFR individual and community forest rights deeds, revenue certifications."
+    },
+    "anm": {
+      "name": "Smt. R. Gowri, ANM",
+      "phone": "+91 94909 57574",
+      "role": "Maternal and child care, adolescent health education, seasonal flu testing."
+    },
+    "mahilaPolice": {
+      "name": "Kum. V. Kamala",
+      "phone": "+91 94909 57575",
+      "role": "Community policing, girl student support, monitoring remote village pathways."
+    }
+  },
+  {
+    "code": "GS-KOY-04",
+    "name": "Rajendrapalem Grama Sachivalayam",
+    "mandal": "Koyyuru",
+    "headquarter": "Rajendrapalem",
+    "population": "2,870",
+    "households": "640",
+    "mappedVillages": [
+      "Rajendrapalem",
+      "Bandaveedhi",
+      "Singavaram",
+      "Peda Sarada",
+      "Veeravaram",
+      "Ramannapalem"
+    ],
+    "wed": {
+      "name": "Sri T. Appala Swamy",
+      "phone": "+91 94909 57581",
+      "email": "wed-rajendrapalem@ap.gov.in",
+      "role": "Hostel student biometric audit, verifying scholarship claims, student retention campaigns."
+    },
+    "ps": {
+      "name": "Sri K. Govinda Rao",
+      "phone": "+91 94909 57582",
+      "role": "Panchayat civic maintenance, water pipelines, sanitation drives."
+    },
+    "vro": {
+      "name": "Sri D. Suri Babu",
+      "phone": "+91 94909 57583",
+      "role": "Forest land survey, revenue adangals, issuing community certificates."
+    },
+    "anm": {
+      "name": "Smt. G. Satyavathi, ANM",
+      "phone": "+91 94909 57584",
+      "role": "Village clinic primary care, anti-malaria drives, nutritional support."
+    },
+    "mahilaPolice": {
+      "name": "Kum. S. Uma",
+      "phone": "+91 94909 57585",
+      "role": "Safety of tribal girls, anti-child marriage vigilance, community counseling."
+    }
+  }
+];
+}
