@@ -531,7 +531,6 @@ function navigateTo(pageId) {
   const teacherRestrictedPages = [
     "teacher-dashboard",
     "teacher-register",
-    "teacher-students",
     "teacher-leaves",
     "teacher-analytics"
   ];
@@ -1075,9 +1074,11 @@ function renderStudentsDirectory() {
       </td>
       <td style="text-align: center;">
         <div style="display:flex; gap:6px; justify-content:center;">
-          <button class="btn btn-sm btn-outline" title="Full Dossier" onclick="openDossierModal('${s.rollNumber}')">👁</button>
-          <button class="btn btn-sm btn-outline" title="Edit Student Details" onclick="openEditModal('${s.rollNumber}')">✏️</button>
-          <button class="btn btn-sm btn-ghost-danger" title="Remove Student" onclick="deleteStudent('${s.rollNumber}')">🗑</button>
+          <button class="btn btn-sm btn-outline" title="Full Dossier" onclick="openDossierModal('${s.rollNumber}')">👁 Dossier</button>
+          ${(currentUser && (currentUser.role === 'teacher' || currentUser.role === 'admin')) ? `
+            <button class="btn btn-sm btn-outline" title="Edit Student Details" onclick="openEditModal('${s.rollNumber}')">✏️</button>
+            <button class="btn btn-sm btn-ghost-danger" title="Remove Student" onclick="deleteStudent('${s.rollNumber}')">🗑</button>
+          ` : ''}
         </div>
       </td>
     `;
@@ -1626,6 +1627,9 @@ function renderStudentDashboard() {
       timelineContainer.appendChild(item);
     });
   }
+
+  // Populate Enrolled Classmates Attendance Roster (All 46 Students)
+  populateStudentClassmatesTable();
 }
 
 function renderStudentSubjects() {
@@ -7915,4 +7919,67 @@ function activateStudentFromRbac() {
   const roll = rbacSel ? rbacSel.value : 1;
   switchToSpecificStudent(roll);
   closeRbacModal();
+}
+
+
+// ========================================================
+// AUTOMATIC PORTAL INITIALIZATION ON LOAD
+// ========================================================
+if (typeof document !== "undefined") {
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => {
+      initApp().catch(err => console.error("initApp error:", err));
+    });
+  } else {
+    initApp().catch(err => console.error("initApp error:", err));
+  }
+}
+
+
+function populateStudentClassmatesTable() {
+  const classmatesTbody = document.getElementById("studentClassmatesTableBody");
+  if (!classmatesTbody) return;
+  classmatesTbody.innerHTML = "";
+
+  const today = todayDateString();
+  const todayRec = attendance[today] || {};
+  const currentRoll = currentUser?.rollNumber;
+
+  students.forEach(s => {
+    const stat = getStudentAttendanceStats(s.rollNumber);
+    const stToday = todayRec[s.rollNumber] || "unmarked";
+
+    let chipClass = "safe";
+    if (stat.percentage < 65) chipClass = "danger";
+    else if (stat.percentage < 75) chipClass = "warning";
+
+    let statusBadge = '<span class="badge badge-subtle">Unmarked</span>';
+    if (stToday === "present") statusBadge = '<span class="badge badge-success">✓ Present</span>';
+    else if (stToday === "absent") statusBadge = '<span class="badge badge-danger">✗ Absent</span>';
+    else if (stToday === "late") statusBadge = '<span class="badge badge-warning">⏱ Late</span>';
+
+    const isCurrentStudent = String(s.rollNumber) === String(currentRoll);
+    const highlightStyle = isCurrentStudent ? 'background: #f0fdf4; border-left: 3px solid #10b981;' : '';
+
+    const tr = document.createElement("tr");
+    if (highlightStyle) tr.setAttribute("style", highlightStyle);
+    tr.innerHTML = `
+      <td><span class="user-avatar" style="width:28px; height:28px; font-size:11px;${isCurrentStudent ? 'background:#10b981; color:white;' : ''}">#${s.rollNumber}</span></td>
+      <td>
+        <strong style="color:var(--text-main);">${s.name}</strong>
+        ${isCurrentStudent ? ' <span class="badge badge-success" style="font-size:10px;">YOU</span>' : ''}
+      </td>
+      <td><span style="font-size:12px; color:var(--text-body);">${s.fatherName ? 'Father: ' + s.fatherName + ' • ' : ''}${s.village || 'Paderu Agency'}</span></td>
+      <td><span class="badge badge-subtle">${s.className || 'B.Tech CS'} (${s.section || 'Sec-A'})</span></td>
+      <td><span class="percent-chip ${chipClass}">${stat.percentage}%</span></td>
+      <td>${statusBadge}</td>
+      <td style="text-align:center;">
+        <button type="button" class="btn btn-sm btn-outline" onclick="openDossierModal('${s.rollNumber}')" title="View Student Attendance Dossier">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span>Dossier</span>
+        </button>
+      </td>
+    `;
+    classmatesTbody.appendChild(tr);
+  });
 }
