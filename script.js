@@ -17,6 +17,8 @@ const STORAGE_OFFICERS = "asr_officers_v2";
 const STORAGE_SACHIVALAYAMS = "asr_sachivalayams_v2";
 const STORAGE_DIR_UPDATES = "asr_directory_updates_v2";
 const STORAGE_ATT_DELEGATION = "attendance_admin_delegation_v2";
+const STORAGE_PARENT_CHATS = "parent_faculty_conversations_v2";
+const STORAGE_REFERRALS = "itda_student_referrals_v2";
 
 // Admin / Faculty Credentials
 const FACULTY_CREDS = [
@@ -36,6 +38,14 @@ const DEFAULT_SITE_CONFIG = {
   layoutDensity: "standard",
   cardRadius: "16px",
   bgImage: "",
+  cardBgColor: "#ffffff",
+  cardBgStyle: "solid",
+  cardBgImage: "",
+  kpiLayout: "4-col",
+  analyticsLayout: "2-col",
+  splitLayout: "2-col",
+  dashboardSectionOrder: ["banner", "toppers", "kpi", "analytics", "split", "roster"],
+  dashboardHiddenSections: [],
   logoImage: "itda_emblem.png",
   bannerImage: "itda_logo.jpg",
   brandTitle: "ITDA Paderu",
@@ -56,6 +66,9 @@ let siteConfig = { ...DEFAULT_SITE_CONFIG };
 let asrOfficers = [];
 let asrSachivalayams = [];
 let dirUpdates = [];
+let parentConversations = [];
+let studentReferrals = [];
+let activeReferralAdmissionId = null;
 let attendanceDelegation = { approvedByTeacher: false, approvedByName: "", approvedAt: "", reason: "" };
 let officerDraftPhoto = "";
 let dirUpdateDraftMedia = "";
@@ -142,6 +155,8 @@ function saveToStorage() {
     }
     localStorage.setItem(STORAGE_DIR_UPDATES, JSON.stringify(dirUpdates));
     localStorage.setItem(STORAGE_ATT_DELEGATION, JSON.stringify(attendanceDelegation));
+    localStorage.setItem(STORAGE_PARENT_CHATS, JSON.stringify(parentConversations));
+    localStorage.setItem(STORAGE_REFERRALS, JSON.stringify(studentReferrals));
     if (currentUser) {
       localStorage.setItem(STORAGE_SESSION, JSON.stringify(currentUser));
     }
@@ -167,6 +182,8 @@ function loadFromStorage() {
     const sac = localStorage.getItem(STORAGE_SACHIVALAYAMS);
     const upd = localStorage.getItem(STORAGE_DIR_UPDATES);
     const del = localStorage.getItem(STORAGE_ATT_DELEGATION);
+    const pc = localStorage.getItem(STORAGE_PARENT_CHATS);
+    const rf = localStorage.getItem(STORAGE_REFERRALS);
 
     if (s) {
       const parsed = JSON.parse(s);
@@ -185,6 +202,8 @@ function loadFromStorage() {
     if (sac) asrSachivalayams = JSON.parse(sac);
     if (upd) dirUpdates = JSON.parse(upd);
     if (del) attendanceDelegation = { approvedByTeacher: false, approvedByName: "", approvedAt: "", reason: "", ...JSON.parse(del) };
+    if (pc) parentConversations = JSON.parse(pc);
+    if (rf) studentReferrals = JSON.parse(rf);
   } catch (e) {
     console.error("Storage load error:", e);
   }
@@ -271,9 +290,16 @@ async function initApp() {
   if (!Array.isArray(dirUpdates) || dirUpdates.length === 0) {
     seedDefaultDirUpdates();
   }
+  if (!Array.isArray(parentConversations) || parentConversations.length === 0) {
+    seedDefaultParentConversations();
+  }
+  if (!Array.isArray(studentReferrals) || studentReferrals.length === 0) {
+    seedDefaultReferrals();
+  }
 
   saveToStorage();
   populateQuickStudentDropdown();
+  populateQuickParentDropdown();
 
   // Pre-render directory so directory cards exist immediately
   renderAsrDirectory();
@@ -394,6 +420,26 @@ function selectDemoStudent(roll) {
   if (passInput) passInput.value = "student123";
 }
 
+function populateQuickParentDropdown() {
+  const dropdown = document.getElementById("quickParentDropdown");
+  if (!dropdown) return;
+  dropdown.innerHTML = '<option value="">-- Choose Child to Quick Fill Parent Login --</option>';
+  students.slice(0, 15).forEach(s => {
+    const opt = document.createElement("option");
+    opt.value = s.rollNumber;
+    opt.textContent = `Parent of Roll #${s.rollNumber} - ${s.name} (${s.fatherName || "Guardian"})`;
+    dropdown.appendChild(opt);
+  });
+}
+
+function selectDemoParentStudent(roll) {
+  if (!roll) return;
+  const rollInput = document.getElementById("parentRollInput");
+  const passInput = document.getElementById("parentPassInput");
+  if (rollInput) rollInput.value = roll;
+  if (passInput) passInput.value = "parent123";
+}
+
 // ========================================================
 // AUTHENTICATION & ROLE SWITCHING (RBAC)
 // ========================================================
@@ -401,9 +447,11 @@ function switchLoginRole(role) {
   activeLoginTab = role;
   const tabTeacher = document.getElementById("tabTeacher");
   const tabStudent = document.getElementById("tabStudent");
+  const tabParent = document.getElementById("tabParent");
   const tabAdmin = document.getElementById("tabAdmin");
   const teacherForm = document.getElementById("teacherLoginForm");
   const studentForm = document.getElementById("studentLoginForm");
+  const parentForm = document.getElementById("parentLoginForm");
   const errorMsg = document.getElementById("loginError");
   const submitBtn = document.getElementById("teacherLoginSubmitBtn");
   const demoHint = document.getElementById("teacherDemoHint");
@@ -413,12 +461,15 @@ function switchLoginRole(role) {
 
   tabTeacher?.classList.remove("active");
   tabStudent?.classList.remove("active");
+  tabParent?.classList.remove("active");
   tabAdmin?.classList.remove("active");
+  teacherForm?.classList.add("hidden");
+  studentForm?.classList.add("hidden");
+  parentForm?.classList.add("hidden");
 
   if (role === "teacher") {
     tabTeacher?.classList.add("active");
     teacherForm?.classList.remove("hidden");
-    studentForm?.classList.add("hidden");
     const uInput = document.getElementById("teacherUser");
     const pInput = document.getElementById("teacherPass");
     if (uInput) uInput.value = "teacher";
@@ -429,7 +480,6 @@ function switchLoginRole(role) {
   } else if (role === "admin") {
     tabAdmin?.classList.add("active");
     teacherForm?.classList.remove("hidden");
-    studentForm?.classList.add("hidden");
     const uInput = document.getElementById("teacherUser");
     const pInput = document.getElementById("teacherPass");
     if (uInput) uInput.value = "admin";
@@ -437,9 +487,11 @@ function switchLoginRole(role) {
     if (userLabel) userLabel.textContent = "ITDA Admin Username";
     if (submitBtn) submitBtn.querySelector("span").textContent = "Sign In as ITDA Admin";
     if (demoHint) demoHint.innerHTML = '<span>Demo Credentials:</span><code>admin / admin123</code>';
+  } else if (role === "parent") {
+    tabParent?.classList.add("active");
+    parentForm?.classList.remove("hidden");
   } else {
     tabStudent?.classList.add("active");
-    teacherForm?.classList.add("hidden");
     studentForm?.classList.remove("hidden");
   }
 }
@@ -511,6 +563,37 @@ function handleStudentLogin(event) {
   loginSuccess();
 }
 
+function handleParentLogin(event) {
+  event.preventDefault();
+  const roll = document.getElementById("parentRollInput").value.trim();
+  const password = document.getElementById("parentPassInput").value.trim();
+  const errorMsg = document.getElementById("loginError");
+
+  const student = students.find(s => String(s.rollNumber).toLowerCase() === roll.toLowerCase());
+  if (!student) {
+    if (errorMsg) errorMsg.textContent = `No child found with Roll Number "${roll}".`;
+    return;
+  }
+
+  const validPass = student.parentPassword || "parent123";
+  if (password !== validPass) {
+    if (errorMsg) errorMsg.textContent = "Incorrect parent password for Roll #" + student.rollNumber + ". Demo password is: parent123";
+    return;
+  }
+
+  currentUser = {
+    role: "parent",
+    rollNumber: student.rollNumber,
+    displayName: student.fatherName || ("Parent of " + student.name),
+    childName: student.name,
+    studentData: student,
+    authenticatedAt: new Date().toISOString()
+  };
+
+  saveToStorage();
+  loginSuccess();
+}
+
 function loginSuccess() {
   document.getElementById("loginPage").classList.add("hidden");
   document.getElementById("appContainer").classList.remove("hidden");
@@ -521,6 +604,9 @@ function loginSuccess() {
   if (currentUser.role === "teacher" || currentUser.role === "admin") {
     navigateTo("teacher-dashboard");
     toast(`Welcome, ${currentUser.displayName}!`, "success");
+  } else if (currentUser.role === "parent") {
+    navigateTo("parent-dashboard");
+    toast(`Welcome, ${currentUser.displayName} (Parent of Roll #${currentUser.rollNumber})!`, "success");
   } else if (currentUser.role === "guest") {
     navigateTo("asr-directory");
     toast("Viewing ASR District Public Directory (Read-Only).", "info");
@@ -538,6 +624,10 @@ function restoreSession() {
 
   if (currentUser.role === "teacher" || currentUser.role === "admin") {
     navigateTo("teacher-dashboard");
+  } else if (currentUser.role === "parent") {
+    const freshData = students.find(s => String(s.rollNumber) === String(currentUser.rollNumber));
+    if (freshData) currentUser.studentData = freshData;
+    navigateTo("parent-dashboard");
   } else if (currentUser.role === "guest") {
     navigateTo("asr-directory");
   } else {
@@ -551,6 +641,7 @@ function restoreSession() {
 function setupUserShell() {
   const teacherNav = document.getElementById("teacherNav");
   const studentNav = document.getElementById("studentNav");
+  const parentNav = document.getElementById("parentNav");
   const sidebarAvatar = document.getElementById("sidebarAvatar");
   const sidebarUserName = document.getElementById("sidebarUserName");
   const sidebarUserSub = document.getElementById("sidebarUserSub");
@@ -560,19 +651,32 @@ function setupUserShell() {
 
   const modeFac = document.getElementById("modeFaculty");
   const modeStud = document.getElementById("modeStudent");
+  const modePar = document.getElementById("modeParent");
   const modeAdm = document.getElementById("modeAdmin");
   const modeSwitcher = document.getElementById("topbarModeSwitcher");
   const modeStudentLabel = document.getElementById("modeStudentLabel");
+  const modeParentLabel = document.getElementById("modeParentLabel");
   const topbarRollWrap = document.getElementById("topbarRollWrap");
   const topbarStudentSelect = document.getElementById("topbarStudentSelect");
   const sidebarRbacLabel = document.getElementById("sidebarRbacRoleLabel");
   const topbarRbacBadge = document.getElementById("topbarRbacBadge");
+  const sidebarRbacBtn = document.getElementById("sidebarRbacBtn");
+  const topbarRbacBtn = document.getElementById("topbarRbacBtn");
 
   const navItdaControlBtn = document.getElementById("navItdaControlBtn");
+  const navTakeAttendanceBtn = document.getElementById("navTakeAttendanceBtn");
   const teacherToppersManageBtn = document.getElementById("teacherToppersManageBtn");
   const dirAddBtn = document.getElementById("directoryAddStudentBtn");
+  const dirReferBtn = document.getElementById("directoryReferStudentBtn");
   const dirExportBtn = document.getElementById("directoryExportCsvBtn");
   const itdaDirAdminControls = document.getElementById("itdaDirAdminControls");
+  const teacherTopbarAddBtn = document.getElementById("teacherTopbarAddBtn");
+  const adminTopbarReferBtn = document.getElementById("adminTopbarReferBtn");
+  const dashNewAdmissionBtn = document.getElementById("dashNewAdmissionBtn");
+  const dashTakeAttendanceBtn = document.getElementById("dashTakeAttendanceBtn");
+  const dashReferStudentBtn = document.getElementById("dashReferStudentBtn");
+  const dashDonutMarkAttBtn = document.getElementById("dashDonutMarkAttBtn");
+  const dashRosterMarkAttBtn = document.getElementById("dashRosterMarkAttBtn");
 
   if (!currentUser) return;
 
@@ -580,16 +684,32 @@ function setupUserShell() {
     itdaDirAdminControls.classList.toggle("hidden", currentUser.role !== "admin");
   }
 
+  const adminDashBar = document.getElementById("adminDashCustomizerBar");
+  const adminDashDrawer = document.getElementById("adminDashCustomizerDrawer");
+  if (adminDashBar) {
+    adminDashBar.classList.toggle("hidden", currentUser.role !== "admin");
+  }
+  if (adminDashDrawer && currentUser.role !== "admin") {
+    adminDashDrawer.classList.add("hidden");
+  }
+
   // Isolate topbar session badge to ONLY the authenticated role
   modeSwitcher?.classList.remove("hidden");
   modeFac?.classList.add("hidden");
   modeStud?.classList.add("hidden");
+  modePar?.classList.add("hidden");
   modeAdm?.classList.add("hidden");
+  parentNav?.classList.add("hidden");
 
   if (currentUser.role === "teacher" || currentUser.role === "admin") {
+    sidebarRbacBtn?.classList.remove("hidden");
+    topbarRbacBtn?.classList.remove("hidden");
+    if (sidebarRbacBtn) sidebarRbacBtn.style.display = "";
+    if (topbarRbacBtn) topbarRbacBtn.style.display = "";
     if (currentUser.role === "admin") {
       modeFac?.classList.remove("active");
       modeStud?.classList.remove("active");
+      modePar?.classList.remove("active");
       modeAdm?.classList.remove("hidden");
       modeAdm?.classList.add("active");
       sidebarRolePill.textContent = "ITDA Admin";
@@ -599,11 +719,20 @@ function setupUserShell() {
       if (sidebarRbacLabel) sidebarRbacLabel.textContent = "RBAC: ITDA Admin";
       if (topbarRbacBadge) topbarRbacBadge.textContent = "Role: ITDA Admin";
       navItdaControlBtn?.classList.remove("hidden");
+      navTakeAttendanceBtn?.classList.add("hidden");
       teacherToppersManageBtn?.classList.remove("hidden");
+      teacherTopbarAddBtn?.classList.add("hidden");
+      adminTopbarReferBtn?.classList.remove("hidden");
+      dashNewAdmissionBtn?.classList.add("hidden");
+      dashTakeAttendanceBtn?.classList.add("hidden");
+      dashReferStudentBtn?.classList.remove("hidden");
+      dashDonutMarkAttBtn?.classList.add("hidden");
+      dashRosterMarkAttBtn?.classList.add("hidden");
     } else {
       modeFac?.classList.remove("hidden");
       modeFac?.classList.add("active");
       modeStud?.classList.remove("active");
+      modePar?.classList.remove("active");
       modeAdm?.classList.remove("active");
       sidebarRolePill.textContent = "Faculty";
       sidebarAvatar.textContent = "F";
@@ -612,22 +741,67 @@ function setupUserShell() {
       if (sidebarRbacLabel) sidebarRbacLabel.textContent = "RBAC: Faculty";
       if (topbarRbacBadge) topbarRbacBadge.textContent = "Role: Faculty";
       navItdaControlBtn?.classList.add("hidden");
+      navTakeAttendanceBtn?.classList.remove("hidden");
       teacherToppersManageBtn?.classList.add("hidden");
+      teacherTopbarAddBtn?.classList.remove("hidden");
+      adminTopbarReferBtn?.classList.add("hidden");
+      dashNewAdmissionBtn?.classList.remove("hidden");
+      dashTakeAttendanceBtn?.classList.remove("hidden");
+      dashReferStudentBtn?.classList.add("hidden");
+      dashDonutMarkAttBtn?.classList.remove("hidden");
+      dashRosterMarkAttBtn?.classList.remove("hidden");
     }
     if (topbarRollWrap) topbarRollWrap.style.display = "none";
     if (topbarStudentSelect) topbarStudentSelect.style.display = "none";
     teacherNav.classList.remove("hidden");
     studentNav.classList.add("hidden");
-    dirAddBtn?.classList.remove("hidden");
+    dirAddBtn?.classList.toggle("hidden", currentUser.role === "admin");
+    dirReferBtn?.classList.toggle("hidden", currentUser.role !== "admin");
     dirExportBtn?.classList.remove("hidden");
     sidebarUserName.textContent = currentUser.displayName;
     sidebarUserSub.textContent = currentUser.designation || "ITDA Paderu • ASR District";
     if (teacherTopbarActions) teacherTopbarActions.classList.remove("hidden");
     updatePendingLeavesBadge();
+    updateParentMessagesBadge();
+    updateReferralsBadge();
+  } else if (currentUser.role === "parent") {
+    sidebarRbacBtn?.classList.remove("hidden");
+    topbarRbacBtn?.classList.remove("hidden");
+    if (sidebarRbacBtn) sidebarRbacBtn.style.display = "";
+    if (topbarRbacBtn) topbarRbacBtn.style.display = "";
+    modeFac?.classList.remove("active");
+    modeStud?.classList.remove("active");
+    modeAdm?.classList.remove("active");
+    modePar?.classList.remove("hidden");
+    modePar?.classList.add("active");
+    if (modeParentLabel) modeParentLabel.textContent = "👪 Parent (Roll #" + currentUser.rollNumber + ")";
+    if (topbarRollWrap) topbarRollWrap.style.display = "none";
+    if (topbarStudentSelect) topbarStudentSelect.style.display = "none";
+    if (sidebarRbacLabel) sidebarRbacLabel.textContent = "RBAC: Parent #" + currentUser.rollNumber;
+    if (topbarRbacBadge) topbarRbacBadge.textContent = "Role: Parent #" + currentUser.rollNumber;
+    teacherNav.classList.add("hidden");
+    studentNav.classList.add("hidden");
+    parentNav?.classList.remove("hidden");
+    navItdaControlBtn?.classList.add("hidden");
+    dirAddBtn?.classList.add("hidden");
+    dirReferBtn?.classList.add("hidden");
+    dirExportBtn?.classList.add("hidden");
+    sidebarRolePill.textContent = "Parent #" + currentUser.rollNumber;
+    sidebarAvatar.textContent = "P";
+    sidebarAvatar.style.background = "#0284c7";
+    sidebarUserName.textContent = currentUser.displayName;
+    sidebarUserSub.textContent = "Parent of Roll #" + currentUser.rollNumber + " • " + (currentUser.childName || "");
+    topbarRoleBadge.textContent = "Parent #" + currentUser.rollNumber;
+    if (teacherTopbarActions) teacherTopbarActions.classList.add("hidden");
   } else if (currentUser.role === "guest") {
+    sidebarRbacBtn?.classList.remove("hidden");
+    topbarRbacBtn?.classList.remove("hidden");
+    if (sidebarRbacBtn) sidebarRbacBtn.style.display = "";
+    if (topbarRbacBtn) topbarRbacBtn.style.display = "";
     modeSwitcher?.classList.add("hidden");
     modeFac?.classList.remove("active");
     modeStud?.classList.remove("active");
+    modePar?.classList.remove("active");
     modeAdm?.classList.remove("active");
     if (topbarRollWrap) topbarRollWrap.style.display = "none";
     if (topbarStudentSelect) topbarStudentSelect.style.display = "none";
@@ -635,6 +809,7 @@ function setupUserShell() {
     studentNav.classList.add("hidden");
     navItdaControlBtn?.classList.add("hidden");
     dirAddBtn?.classList.add("hidden");
+    dirReferBtn?.classList.add("hidden");
     dirExportBtn?.classList.add("hidden");
     sidebarRolePill.textContent = "Public Access";
     sidebarAvatar.textContent = "🏛️";
@@ -647,6 +822,7 @@ function setupUserShell() {
     if (teacherTopbarActions) teacherTopbarActions.classList.add("hidden");
   } else {
     modeFac?.classList.remove("active");
+    modePar?.classList.remove("active");
     modeStud?.classList.remove("hidden");
     modeStud?.classList.add("active");
     modeAdm?.classList.remove("active");
@@ -659,10 +835,16 @@ function setupUserShell() {
     }
     if (sidebarRbacLabel) sidebarRbacLabel.textContent = "RBAC: Student #" + currentUser.rollNumber;
     if (topbarRbacBadge) topbarRbacBadge.textContent = "Role: Student #" + currentUser.rollNumber;
+    // Keep Student Role badge visible so student can view their Role card (with RBAC Matrix hidden)
+    sidebarRbacBtn?.classList.remove("hidden");
+    topbarRbacBtn?.classList.remove("hidden");
+    if (sidebarRbacBtn) sidebarRbacBtn.style.display = "";
+    if (topbarRbacBtn) topbarRbacBtn.style.display = "";
     teacherNav.classList.add("hidden");
     studentNav.classList.remove("hidden");
     navItdaControlBtn?.classList.add("hidden");
     dirAddBtn?.classList.add("hidden");
+    dirReferBtn?.classList.add("hidden");
     dirExportBtn?.classList.add("hidden");
     sidebarRolePill.textContent = "Student #" + currentUser.rollNumber;
     sidebarAvatar.textContent = (currentUser.displayName || "S").charAt(0).toUpperCase();
@@ -728,15 +910,34 @@ function navigateTo(pageId) {
   const teacherRestrictedPages = [
     "teacher-dashboard",
     "teacher-register",
+    "teacher-students",
     "teacher-leaves",
     "teacher-analytics",
-    "manage-academics"
+    "manage-academics",
+    "teacher-parent-chat",
+    "itda-referrals"
   ];
 
-  if (currentUser.role === "student" && teacherRestrictedPages.includes(pageId)) {
+  if (currentUser.role === "student" && teacherRestrictedPages.filter(p => p !== "teacher-students").includes(pageId)) {
     showRbacDenied(
       "Access " + pageId.replace(/^(teacher|manage)-/, "").toUpperCase(),
       "Faculty / Administration"
+    );
+    return;
+  }
+
+  if (currentUser.role === "parent" && teacherRestrictedPages.includes(pageId)) {
+    showRbacDenied(
+      "Access " + pageId.replace(/^(teacher|manage)-/, "").toUpperCase(),
+      "Faculty / Administration"
+    );
+    return;
+  }
+
+  if (pageId === "teacher-register" && !hasPermission("mark_attendance")) {
+    showRbacDenied(
+      "Access Daily Attendance Register",
+      "Faculty / Teacher Only (ITDA Admin does not take class attendance)"
     );
     return;
   }
@@ -757,10 +958,23 @@ function navigateTo(pageId) {
     "student-profile"
   ];
 
-  if ((currentUser.role === "teacher" || currentUser.role === "admin") && studentOnlyPages.includes(pageId)) {
+  if (currentUser.role !== "student" && studentOnlyPages.includes(pageId)) {
     showRbacDenied(
       "Access Student Personal Hub",
       "Authenticated Student (Roll-Based Account)"
+    );
+    return;
+  }
+
+  const parentOnlyPages = [
+    "parent-dashboard",
+    "parent-messages"
+  ];
+
+  if (currentUser.role !== "parent" && parentOnlyPages.includes(pageId)) {
+    showRbacDenied(
+      "Access Parent Portal",
+      "Authenticated Parent (Roll-Based Account)"
     );
     return;
   }
@@ -811,6 +1025,11 @@ function navigateTo(pageId) {
       pageSubtitle.textContent = "Customize colors, images, fonts, layout & highlighted toppers list";
       renderItdaControlStudio();
       break;
+    case "itda-referrals":
+      pageTitle.textContent = "School & College Referrals";
+      pageSubtitle.textContent = "ITDA Admin referrals to any school or college; Teachers admit referred students";
+      renderReferralsPage();
+      break;
     case "teacher-leaves":
       pageTitle.textContent = "Leave Applications";
       pageSubtitle.textContent = "Review and approve student absence requests";
@@ -852,6 +1071,23 @@ function navigateTo(pageId) {
       pageTitle.textContent = "Official Student Dossier";
       pageSubtitle.textContent = "Printable attendance certificate and student credentials";
       renderStudentProfile();
+      break;
+
+    // Parent & Conversation Views
+    case "parent-dashboard":
+      pageTitle.textContent = "Child Performance Hub";
+      pageSubtitle.textContent = "Observe your child's school attendance, subject marks & leave status";
+      renderParentDashboard();
+      break;
+    case "parent-messages":
+      pageTitle.textContent = "Send Performance to Faculty";
+      pageSubtitle.textContent = "Parent ↔ Faculty conversation (monitored by ITDA Admin)";
+      renderParentMessagesPage();
+      break;
+    case "teacher-parent-chat":
+      pageTitle.textContent = "Parent ↔ Faculty Conversations";
+      pageSubtitle.textContent = "Review parent performance updates, reply to parents & ITDA Admin moderation";
+      renderTeacherParentChatPage();
       break;
   }
 }
@@ -918,6 +1154,204 @@ function getStudentAttendanceStats(rollNumber) {
     riskCategory,
     advice
   };
+}
+
+// ========================================================
+// PARENT CONTACT HELPERS (DIRECT TAP CALL & WHATSAPP LOGOS)
+// ========================================================
+let lastParentContactAction = null;
+
+function normalizePhoneForTel(phone) {
+  const raw = String(phone || "").trim();
+  const digits = raw.replace(/\D/g, "");
+  if (digits.length < 7) return "";
+  if (raw.startsWith("+")) return `tel:+${digits}`;
+  if (digits.length === 10) return `tel:+91${digits}`;
+  return `tel:${digits}`;
+}
+
+function normalizePhoneForWhatsApp(phone) {
+  const digits = String(phone || "").replace(/\D/g, "");
+  if (digits.length < 7) return "";
+  const waDigits = digits.length === 10 ? `91${digits}` : digits;
+  return `https://wa.me/${waDigits}`;
+}
+
+function recordDirectParentCall(el, stopProp = false, event = null) {
+  if (stopProp && event && typeof event.stopPropagation === "function") {
+    event.stopPropagation();
+  }
+  if (!el) return false;
+  const ds = el.dataset || {};
+  const phone = ds.call || "";
+  const studentName = ds.name || "";
+  const telUrl = normalizePhoneForTel(phone);
+  if (!telUrl) {
+    if (event && typeof event.preventDefault === "function") event.preventDefault();
+    toast("No valid parent contact number found to call.", "warning");
+    return false;
+  }
+  lastParentContactAction = { type: "call", telUrl, phone: String(phone), studentName: String(studentName) };
+  toast(`Calling ${studentName ? studentName + "'s parent" : "parent"} (${phone})...`, "info");
+  return true;
+}
+
+function recordDirectParentWhatsApp(el, event = null) {
+  if (event && typeof event.stopPropagation === "function") {
+    event.stopPropagation();
+  }
+  if (!el) return false;
+  const ds = el.dataset || {};
+  const phone = ds.wa || "";
+  const studentName = ds.name || "";
+  const waUrl = normalizePhoneForWhatsApp(phone);
+  if (!waUrl) {
+    if (event && typeof event.preventDefault === "function") event.preventDefault();
+    toast("No valid parent WhatsApp number found.", "warning");
+    return false;
+  }
+  lastParentContactAction = { type: "whatsapp", waUrl, phone: String(phone), studentName: String(studentName) };
+  toast(`Opening WhatsApp for ${studentName ? studentName + "'s parent" : "parent"} (${phone})...`, "success");
+  return true;
+}
+
+function openParentCall(phone, studentName = "") {
+  const telUrl = normalizePhoneForTel(phone);
+  if (!telUrl) {
+    toast("No valid parent contact number found to call.", "warning");
+    return false;
+  }
+  lastParentContactAction = { type: "call", telUrl, phone: String(phone || ""), studentName: String(studentName || "") };
+  if (typeof document !== "undefined") {
+    const dialLink = document.createElement("a");
+    dialLink.href = telUrl;
+    if (dialLink.style) dialLink.style.display = "none";
+    if (document.body && typeof document.body.appendChild === "function") {
+      document.body.appendChild(dialLink);
+    }
+    if (typeof dialLink.click === "function") dialLink.click();
+    if (typeof dialLink.remove === "function") dialLink.remove();
+  }
+  toast(`Calling ${studentName ? studentName + "'s parent" : "parent"} (${phone})...`, "info");
+  return true;
+}
+
+function openParentWhatsApp(phone, studentName = "") {
+  const waUrl = normalizePhoneForWhatsApp(phone);
+  if (!waUrl) {
+    toast("No valid parent WhatsApp number found.", "warning");
+    return false;
+  }
+  lastParentContactAction = { type: "whatsapp", waUrl, phone: String(phone || ""), studentName: String(studentName || "") };
+  const opened = typeof window !== "undefined" && typeof window.open === "function"
+    ? window.open(waUrl, "_blank", "noopener,noreferrer")
+    : null;
+  if (!opened && typeof document !== "undefined") {
+    const waLink = document.createElement("a");
+    waLink.href = waUrl;
+    waLink.target = "_blank";
+    waLink.rel = "noopener noreferrer";
+    if (document.body && typeof document.body.appendChild === "function") {
+      document.body.appendChild(waLink);
+    }
+    if (typeof waLink.click === "function") waLink.click();
+    if (typeof waLink.remove === "function") waLink.remove();
+  }
+  toast(`Opening WhatsApp for ${studentName ? studentName + "'s parent" : "parent"} (${phone})...`, "success");
+  return true;
+}
+
+function renderParentContactWidget(student, contextKey = "list", compact = false) {
+  const s = student || {};
+  const callPhone = String(s.parentContact || "").trim();
+  const waPhone = String(s.parentWhatsapp || callPhone).trim();
+  if (!callPhone && !waPhone) {
+    const canEdit = typeof hasPermission === "function" && hasPermission("edit_student");
+    return canEdit && s.rollNumber
+      ? `<span class="text-muted">—</span><button type="button" class="btn btn-sm btn-outline contact-add-btn" onclick="openEditModal('${escapeHtml(s.rollNumber)}')">+ Add Contact</button>`
+      : `<span class="text-muted">—</span>`;
+  }
+
+  const displayNum = callPhone || waPhone;
+  const targetWa = waPhone || callPhone;
+  const telHref = normalizePhoneForTel(displayNum) || "#";
+  const waHref = normalizePhoneForWhatsApp(targetWa) || "#";
+  const safeName = escapeHtml(s.name || "");
+  const safeCall = escapeHtml(displayNum);
+  const safeWa = escapeHtml(targetWa);
+
+  const callSvg = `<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M6.62 10.79a15.05 15.05 0 006.59 6.59l2.2-2.2a1 1 0 011.01-.24c1.12.37 2.33.57 3.58.57a1 1 0 011 1V20a1 1 0 01-1 1C10.61 21 3 13.39 3 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.46.57 3.58a1 1 0 01-.25 1.01l-2.2 2.2z"/></svg>`;
+  const waSvg = `<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.97.58 3.88 1.67 5.51L2 22l4.71-1.76a9.87 9.87 0 005.33 1.56h.01c5.46 0 9.91-4.45 9.91-9.91C21.96 6.45 17.5 2 12.04 2zm5.79 14.12c-.24.68-1.41 1.3-1.95 1.38-.51.08-1.15.11-1.85-.11-.43-.14-.98-.32-1.69-.63-2.97-1.28-4.91-4.27-5.06-4.47-.15-.2-1.21-1.61-1.21-3.07 0-1.46.77-2.18 1.04-2.48.27-.3.59-.38.79-.38.2 0 .4 0 .57.01.18.01.43-.07.67.51.24.59.84 2.04.91 2.19.07.15.12.32.02.52-.1.2-.15.32-.3.5-.15.17-.31.38-.45.51-.15.15-.3.31-.13.61.17.3.76 1.25 1.63 2.03 1.12 1 2.07 1.31 2.37 1.46.3.15.47.12.65-.08.17-.2.74-.86.94-1.16.2-.3.4-.25.67-.15.27.1 1.72.81 2.02.96.3.15.49.22.56.34.08.12.08.7-.16 1.38z"/></svg>`;
+
+  const logosHtml = `
+    <div class="parent-contact-logos">
+      <a href="${escapeHtml(telHref)}"
+         class="contact-logo-btn call-logo"
+         data-call="${safeCall}"
+         data-name="${safeName}"
+         onclick="recordDirectParentCall(this, true, event)"
+         title="Tap to Call (${safeCall})"
+         aria-label="Call Parent">${callSvg}</a>
+      <a href="${escapeHtml(waHref)}"
+         target="_blank"
+         rel="noopener noreferrer"
+         class="contact-logo-btn wa-logo"
+         data-wa="${safeWa}"
+         data-name="${safeName}"
+         onclick="recordDirectParentWhatsApp(this, event)"
+         title="Tap to Open WhatsApp (${safeWa})"
+         aria-label="WhatsApp Parent">${waSvg}</a>
+    </div>
+  `;
+
+  if (compact) return logosHtml;
+
+  return `
+    <div class="parent-contact-widget">
+      <div class="parent-contact-row">
+        <a href="${escapeHtml(telHref)}"
+           class="parent-phone-tap-link"
+           data-call="${safeCall}"
+           data-name="${safeName}"
+           onclick="recordDirectParentCall(this, true, event)"
+           title="Tap number to Call ${safeCall}">
+          ${safeCall}
+        </a>
+        ${logosHtml}
+      </div>
+      <div class="parent-tap-hint">Tap number to Call • Logos: Call / WhatsApp${targetWa !== displayNum ? ` (WA: ${safeWa})` : ''}</div>
+    </div>
+  `;
+}
+
+function syncParentWhatsappField(mode) {
+  const prefix = mode === "edit" ? "edit" : "admission";
+  const sameChk = document.getElementById(`${prefix}WhatsappSame`);
+  const callEl = document.getElementById(`${prefix}ParentPhone`);
+  const waEl = document.getElementById(`${prefix}ParentWhatsapp`);
+  if (sameChk && sameChk.checked && callEl && waEl) {
+    waEl.value = callEl.value;
+  }
+}
+
+function toggleParentWhatsappSame(mode) {
+  const prefix = mode === "edit" ? "edit" : "admission";
+  const sameChk = document.getElementById(`${prefix}WhatsappSame`);
+  const callEl = document.getElementById(`${prefix}ParentPhone`);
+  const waEl = document.getElementById(`${prefix}ParentWhatsapp`);
+  if (sameChk && sameChk.checked && callEl && waEl) {
+    waEl.value = callEl.value;
+  }
+}
+
+function handleCustomWhatsappInput(mode) {
+  const prefix = mode === "edit" ? "edit" : "admission";
+  const sameChk = document.getElementById(`${prefix}WhatsappSame`);
+  const callEl = document.getElementById(`${prefix}ParentPhone`);
+  const waEl = document.getElementById(`${prefix}ParentWhatsapp`);
+  if (sameChk && callEl && waEl) {
+    sameChk.checked = waEl.value.trim() === callEl.value.trim();
+  }
 }
 
 // ========================================================
@@ -1005,7 +1439,10 @@ function renderTeacherDashboard() {
             <strong>${student.name} (Roll #${student.rollNumber})</strong>
             <span>${student.className} • ${student.section || 'Sec-A'} • Attended: ${stat.presentDays}/${stat.totalDays} days</span>
           </div>
-          <span class="shortage-badge">${stat.percentage}%</span>
+          <div style="display:flex; align-items:center; gap:8px;">
+            ${(student.parentContact || student.parentWhatsapp) ? renderParentContactWidget(student, "dash", true) : ''}
+            <span class="shortage-badge">${stat.percentage}%</span>
+          </div>
         `;
         shortageContainer.appendChild(item);
       });
@@ -1192,12 +1629,9 @@ function renderAttendanceRegister() {
 }
 
 function markStudentAttendance(rollNumber, status) {
-  // RBAC GUARD: Faculty is authorized; ITDA Admin requires Faculty approval (teacher unavailable)
+  // RBAC GUARD: Strictly Faculty / Teacher Only (on-campus with students)
   if (!hasPermission("mark_attendance")) {
-    const reqMsg = currentUser?.role === "admin"
-      ? "Faculty / Teacher Approval (Teacher unavailable at school)"
-      : "Faculty / Administration";
-    showRbacDenied("Mark Student Attendance", reqMsg);
+    showRbacDenied("Mark Student Attendance", "Faculty / Teacher Only (On-campus Teacher required)");
     return;
   }
   if (!attendance[selectedRegisterDate]) {
@@ -1210,10 +1644,7 @@ function markStudentAttendance(rollNumber, status) {
 
 function bulkMarkAll(status) {
   if (!hasPermission("mark_attendance")) {
-    const reqMsg = currentUser?.role === "admin"
-      ? "Faculty / Teacher Approval (Teacher unavailable at school)"
-      : "Faculty / Administration";
-    showRbacDenied("Bulk Mark Attendance", reqMsg);
+    showRbacDenied("Bulk Mark Attendance", "Faculty / Teacher Only (On-campus Teacher required)");
     return;
   }
   if (!attendance[selectedRegisterDate]) {
@@ -1235,10 +1666,7 @@ function bulkMarkAll(status) {
 
 function resetCurrentDateAttendance() {
   if (!hasPermission("mark_attendance")) {
-    const reqMsg = currentUser?.role === "admin"
-      ? "Faculty / Teacher Approval (Teacher unavailable at school)"
-      : "Faculty / Administration";
-    showRbacDenied("Reset Attendance Date", reqMsg);
+    showRbacDenied("Reset Attendance Date", "Faculty / Teacher Only (On-campus Teacher required)");
     return;
   }
   if (!confirm(`Are you sure you want to clear all attendance marks for ${formatDateDisplay(selectedRegisterDate)}?`)) {
@@ -1382,6 +1810,7 @@ function renderStudentsDirectory() {
       <td>
         <div>${s.phone || '—'}</div>
         <div class="student-table-sub">${s.village || 'Andhra Pradesh'}</div>
+        ${(s.parentContact || s.parentWhatsapp) ? `<div style="margin-top:4px;">${renderParentContactWidget(s, "dir")}</div>` : ''}
       </td>
       <td>${s.joiningDate || '—'}</td>
       <td>
@@ -1405,9 +1834,12 @@ function renderStudentsDirectory() {
 // ADMISSION MODAL (ADD NEW STUDENT WITH ALL DETAILS)
 // ========================================================
 function openAdmissionModal() {
-  // RBAC GUARD: Only Faculty and Admin can enroll new students
+  // RBAC GUARD: Strictly Faculty / Teacher Only (ITDA Admin issues Referrals instead)
   if (!hasPermission("add_student")) {
-    showRbacDenied("Enroll New Student", "Faculty / Administration");
+    showRbacDenied(
+      "Add / Enroll New Student",
+      "Faculty / Teacher Only (ITDA Admin can refer students to any school or college instead)"
+    );
     return;
   }
   const modal = document.getElementById("newStudentModal");
@@ -1421,12 +1853,19 @@ function openAdmissionModal() {
   document.getElementById("admissionRoll").value = String(nextRoll);
   document.getElementById("admissionJoiningDate").value = todayDateString();
   document.getElementById("admissionPassword").value = "student123";
+  const relEl = document.getElementById("admissionGuardianRelation");
+  if (relEl) relEl.value = "Father";
+  const sameEl = document.getElementById("admissionWhatsappSame");
+  if (sameEl) sameEl.checked = true;
+  const pPassEl = document.getElementById("admissionParentPassword");
+  if (pPassEl) pPassEl.value = "parent123";
   resetStudentMediaDraft("admission");
 
   modal.showModal();
 }
 
 function closeAdmissionModal() {
+  activeReferralAdmissionId = null;
   stopStudentCamera("admission");
   document.getElementById("newStudentModal").close();
 }
@@ -1434,7 +1873,10 @@ function closeAdmissionModal() {
 function handleSaveNewStudent(event) {
   event.preventDefault();
   if (!hasPermission("add_student")) {
-    showRbacDenied("Enroll New Student", "Faculty / Administration");
+    showRbacDenied(
+      "Add / Enroll New Student",
+      "Faculty / Teacher Only (ITDA Admin can refer students to any school or college instead)"
+    );
     return;
   }
 
@@ -1446,6 +1888,11 @@ function handleSaveNewStudent(event) {
     toast(`Roll number "${roll}" already exists! Please use a unique roll number.`, "danger");
     return;
   }
+
+  const parentContact = document.getElementById("admissionParentPhone").value.trim();
+  const rawWa = document.getElementById("admissionParentWhatsapp")?.value.trim() || "";
+  const waSame = document.getElementById("admissionWhatsappSame")?.checked;
+  const parentWhatsapp = (waSame || !rawWa) ? parentContact : rawWa;
 
   const newStudent = {
     rollNumber: roll,
@@ -1459,7 +1906,11 @@ function handleSaveNewStudent(event) {
     bloodGroup: document.getElementById("admissionBlood").value,
     village: document.getElementById("admissionVillage").value.trim(),
     fatherName: document.getElementById("admissionFather").value.trim() || `Guardian of ${name}`,
-    parentContact: document.getElementById("admissionParentPhone").value.trim(),
+    motherName: document.getElementById("admissionMother")?.value.trim() || "",
+    guardianRelation: document.getElementById("admissionGuardianRelation")?.value || "Father",
+    parentContact,
+    parentWhatsapp,
+    parentPassword: document.getElementById("admissionParentPassword")?.value.trim() || "parent123",
     aadhaar: document.getElementById("admissionAadhaar").value.trim() || `XXXX-XXXX-${String(1000 + Number(roll))}`,
     bankAccount: document.getElementById("admissionBank").value.trim() || `SBIN00${String(45600 + Number(roll))}`,
     password: document.getElementById("admissionPassword").value.trim() || "student123",
@@ -1470,6 +1921,16 @@ function handleSaveNewStudent(event) {
   students.push(newStudent);
   students.sort((a, b) => Number(a.rollNumber) - Number(b.rollNumber));
 
+  if (activeReferralAdmissionId) {
+    const refIdx = studentReferrals.findIndex(r => String(r.id) === String(activeReferralAdmissionId));
+    if (refIdx !== -1) {
+      studentReferrals[refIdx].status = "Enrolled by Teacher";
+      studentReferrals[refIdx].admittedRoll = roll;
+      studentReferrals[refIdx].admittedAt = formatDateDisplay(todayDateString());
+    }
+    activeReferralAdmissionId = null;
+  }
+
   // Initialize attendance for today as present
   const today = todayDateString();
   if (!attendance[today]) attendance[today] = {};
@@ -1477,11 +1938,15 @@ function handleSaveNewStudent(event) {
 
   saveToStorage();
   populateQuickStudentDropdown();
+  if (typeof populateQuickParentDropdown === "function") populateQuickParentDropdown();
+  updateReferralsBadge();
   closeAdmissionModal();
 
   renderStudentsDirectory();
   renderAttendanceRegister();
   renderTeacherDashboard();
+  renderTeacherAnalytics();
+  renderReferralsPage();
 
   toast(`Student "${name}" (Roll #${roll}) admitted successfully!`, "success");
 }
@@ -1508,7 +1973,18 @@ function openEditModal(rollNumber) {
   document.getElementById("editPhone").value = student.phone || "";
   document.getElementById("editBlood").value = student.bloodGroup || "O+";
   document.getElementById("editFather").value = student.fatherName || "";
+  const editMotherEl = document.getElementById("editMother");
+  if (editMotherEl) editMotherEl.value = student.motherName || "";
+  const editRelEl = document.getElementById("editGuardianRelation");
+  if (editRelEl) editRelEl.value = student.guardianRelation || "Father";
   document.getElementById("editParentPhone").value = student.parentContact || "";
+  const editWaEl = document.getElementById("editParentWhatsapp");
+  const effectiveWa = student.parentWhatsapp || student.parentContact || "";
+  if (editWaEl) editWaEl.value = effectiveWa;
+  const editSameEl = document.getElementById("editWhatsappSame");
+  if (editSameEl) editSameEl.checked = !student.parentWhatsapp || student.parentWhatsapp === (student.parentContact || "");
+  const editPPassEl = document.getElementById("editParentPassword");
+  if (editPPassEl) editPPassEl.value = student.parentPassword || "parent123";
   document.getElementById("editVillage").value = student.village || "";
   document.getElementById("editAadhaar").value = student.aadhaar || "";
   document.getElementById("editBank").value = student.bankAccount || "";
@@ -1535,6 +2011,11 @@ function handleSaveEditedStudent(event) {
   const idx = students.findIndex(s => s.rollNumber === roll);
   if (idx === -1) return;
 
+  const editParentContact = document.getElementById("editParentPhone").value.trim();
+  const editRawWa = document.getElementById("editParentWhatsapp")?.value.trim() || "";
+  const editWaSame = document.getElementById("editWhatsappSame")?.checked;
+  const editParentWhatsapp = (editWaSame || !editRawWa) ? editParentContact : editRawWa;
+
   students[idx].name = document.getElementById("editName").value.trim();
   students[idx].className = document.getElementById("editClass").value.trim();
   students[idx].section = document.getElementById("editSection").value;
@@ -1543,7 +2024,17 @@ function handleSaveEditedStudent(event) {
   students[idx].phone = document.getElementById("editPhone").value.trim();
   students[idx].bloodGroup = document.getElementById("editBlood").value.trim();
   students[idx].fatherName = document.getElementById("editFather").value.trim();
-  students[idx].parentContact = document.getElementById("editParentPhone").value.trim();
+  if (document.getElementById("editMother")) {
+    students[idx].motherName = document.getElementById("editMother").value.trim();
+  }
+  if (document.getElementById("editGuardianRelation")) {
+    students[idx].guardianRelation = document.getElementById("editGuardianRelation").value || "Father";
+  }
+  students[idx].parentContact = editParentContact;
+  students[idx].parentWhatsapp = editParentWhatsapp;
+  if (document.getElementById("editParentPassword")) {
+    students[idx].parentPassword = document.getElementById("editParentPassword").value.trim() || "parent123";
+  }
   students[idx].village = document.getElementById("editVillage").value.trim();
   students[idx].aadhaar = document.getElementById("editAadhaar").value.trim();
   students[idx].bankAccount = document.getElementById("editBank").value.trim();
@@ -1552,11 +2043,13 @@ function handleSaveEditedStudent(event) {
   students[idx].documentPdf = studentMediaDraft.edit.documentPdf ? { ...studentMediaDraft.edit.documentPdf } : null;
 
   saveToStorage();
+  if (typeof populateQuickParentDropdown === "function") populateQuickParentDropdown();
   closeEditModal();
 
   renderStudentsDirectory();
   renderAttendanceRegister();
   renderTeacherDashboard();
+  renderTeacherAnalytics();
 
   toast(`Updated student details for ${students[idx].name}!`, "success");
 }
@@ -1649,8 +2142,9 @@ function openDossierModal(rollNumber) {
           <div class="profile-field-item"><label>Phone Number</label><span>${student.phone || '—'}</span></div>
           <div class="profile-field-item"><label>Admission Date</label><span>${student.joiningDate || '—'}</span></div>
           <div class="profile-field-item"><label>Blood Group</label><span>${student.bloodGroup || 'O+'}</span></div>
-          <div class="profile-field-item"><label>Father / Guardian</label><span>${student.fatherName || '—'}</span></div>
-          <div class="profile-field-item"><label>Parent Contact</label><span>${student.parentContact || '—'}</span></div>
+          <div class="profile-field-item"><label>Father / Guardian (${escapeHtml(student.guardianRelation || 'Father')})</label><span>${escapeHtml(student.fatherName || '—')}</span></div>
+          ${student.motherName ? `<div class="profile-field-item"><label>Mother's Name</label><span>${escapeHtml(student.motherName)}</span></div>` : ''}
+          <div class="profile-field-item"><label>Parent Contact</label><div>${renderParentContactWidget(student, "dossier")}</div></div>
           <div class="profile-field-item"><label>Hometown / Village</label><span>${student.village || '—'}</span></div>
           ${hasPermission("edit_student") ? `<div class="profile-field-item"><label>Portal Password</label><span>${student.password || 'student123'}</span></div>` : ''}
         </div>
@@ -1800,7 +2294,7 @@ function openLeaveLetterModal(leaveId) {
   const target = leaves.find(l => String(l.id) === String(leaveId));
   if (!target) return;
 
-  if (currentUser.role === "student" && String(target.rollNumber) !== String(currentUser.rollNumber)) {
+  if ((currentUser.role === "student" || currentUser.role === "parent") && String(target.rollNumber) !== String(currentUser.rollNumber)) {
     showRbacDenied(`Read Leave Letter (${target.id})`, `Faculty / ITDA Admin or Roll #${currentUser.rollNumber}`);
     return;
   }
@@ -1917,8 +2411,8 @@ function renderTeacherAnalytics() {
       <td>${stat.presentDays} of ${stat.totalDays} Days</td>
       <td><b style="color:var(--danger);">${Math.max(1, Math.ceil((0.75 * stat.totalDays - stat.presentDays) / 0.25))} more classes required</b></td>
       <td>
-        <div>${student.parentContact || '—'}</div>
-        <div class="student-table-sub">Guardian: ${student.fatherName || '—'}</div>
+        ${renderParentContactWidget(student, "shortage")}
+        <div class="student-table-sub">Guardian (${escapeHtml(student.guardianRelation || 'Father')}): ${escapeHtml(student.fatherName || '—')}${student.motherName ? ' • ' + escapeHtml(student.motherName) : ''}</div>
       </td>
       <td>
         <span class="badge ${stat.percentage < 65 ? 'badge-danger' : 'badge-warning'}">
@@ -2361,8 +2855,9 @@ function renderStudentProfile() {
         <div class="profile-field-item"><label>Admission Date</label><span>${s.joiningDate}</span></div>
         <div class="profile-field-item"><label>Date of Birth</label><span>${s.dob || '—'}</span></div>
         <div class="profile-field-item"><label>Blood Group</label><span>${s.bloodGroup || 'O+'}</span></div>
-        <div class="profile-field-item"><label>Father / Guardian</label><span>${s.fatherName || '—'}</span></div>
-        <div class="profile-field-item"><label>Parent Contact</label><span>${s.parentContact || '—'}</span></div>
+        <div class="profile-field-item"><label>Father / Guardian (${escapeHtml(s.guardianRelation || 'Father')})</label><span>${escapeHtml(s.fatherName || '—')}</span></div>
+        ${s.motherName ? `<div class="profile-field-item"><label>Mother's Name</label><span>${escapeHtml(s.motherName)}</span></div>` : ''}
+        <div class="profile-field-item"><label>Parent Contact</label><div>${renderParentContactWidget(s, "profile")}</div></div>
         <div class="profile-field-item"><label>Hometown / Village</label><span>${s.village}</span></div>
       </div>
     </div>
@@ -8482,7 +8977,8 @@ const RBAC_ROLES = {
       "view_directory",
       "manage_classes",
       "view_all_dossiers",
-      "manage_academics"
+      "manage_academics",
+      "reply_parent_conversation"
     ]
   },
   student: {
@@ -8495,6 +8991,16 @@ const RBAC_ROLES = {
       "view_own_subjects",
       "apply_leave",
       "view_own_profile",
+      "view_directory"
+    ]
+  },
+  parent: {
+    id: "parent",
+    name: "Parent (Child Roll-Based Access)",
+    badge: "👪 Parent Guardian",
+    permissions: [
+      "view_child_performance",
+      "message_faculty",
       "view_directory"
     ]
   },
@@ -8516,8 +9022,6 @@ const RBAC_ROLES = {
       department: "District Administration & Tribal Welfare"
     },
     permissions: [
-      "mark_attendance",
-      "add_student",
       "edit_student",
       "delete_student",
       "approve_leave",
@@ -8530,7 +9034,10 @@ const RBAC_ROLES = {
       "manage_site_config",
       "manage_toppers",
       "admin_audit",
-      "manage_officers"
+      "manage_officers",
+      "refer_student",
+      "reply_parent_conversation",
+      "delete_parent_conversation"
     ]
   }
 };
@@ -8540,114 +9047,59 @@ function hasPermission(permissionName) {
   const role = currentUser.role || "student";
   const roleConfig = RBAC_ROLES[role];
   if (!roleConfig) return false;
-  if (role === "admin" && permissionName === "mark_attendance") {
-    return Boolean(attendanceDelegation && attendanceDelegation.approvedByTeacher);
+  if (permissionName === "mark_attendance" && role !== "teacher") {
+    return false;
   }
   return roleConfig.permissions.includes(permissionName);
 }
 
-function grantAdminAttendanceApproval(reasonText = "Teacher unavailable at school") {
-  if (!currentUser || currentUser.role !== "teacher") {
-    showRbacDenied("Approve ITDA Admin to Take Attendance", "Faculty / Teacher Only");
-    return;
-  }
-  attendanceDelegation = {
-    approvedByTeacher: true,
-    approvedByName: currentUser.displayName || "Faculty",
-    approvedAt: formatDateDisplay(todayDateString()),
-    reason: reasonText
-  };
-  saveToStorage();
-  syncRbacAttendanceRow();
-  renderAttendanceDelegationBanner();
-  toast("Approved ITDA Admin to mark daily attendance (Teacher Unavailable Mode).", "success");
+function grantAdminAttendanceApproval() {
+  showRbacDenied("Delegate Daily Attendance to ITDA Admin", "Teacher-Only Policy (ITDA Admin cannot mark attendance)");
 }
 
 function revokeAdminAttendanceApproval() {
-  if (!currentUser || currentUser.role !== "teacher") {
-    showRbacDenied("Revoke ITDA Admin Attendance Approval", "Faculty / Teacher Only");
-    return;
-  }
-  attendanceDelegation = {
-    approvedByTeacher: false,
-    approvedByName: "",
-    approvedAt: "",
-    reason: ""
-  };
+  attendanceDelegation = { approvedByTeacher: false, approvedByName: "", approvedAt: "", reason: "" };
   saveToStorage();
   syncRbacAttendanceRow();
   renderAttendanceDelegationBanner();
-  toast("Revoked ITDA Admin attendance marking authorization.", "info");
 }
 
 function syncRbacAttendanceRow() {
   const cell = document.getElementById("rbacAdminAttendanceCell");
   if (!cell) return;
-  const isApproved = Boolean(attendanceDelegation && attendanceDelegation.approvedByTeacher);
-  const isTeacher = currentUser && currentUser.role === "teacher";
-
-  const statusBadge = isApproved
-    ? `<span class="badge badge-success">✓ Approved by Teacher</span><div class="text-muted text-xs" style="margin-top:4px;">${escapeHtml(attendanceDelegation.reason || "Teacher unavailable")}</div>`
-    : `<span class="badge badge-warning">⏳ Requires Teacher Approval</span><div class="text-muted text-xs" style="margin-top:4px;">When teacher unavailable</div>`;
-
-  const actionBtn = isTeacher
-    ? (isApproved
-        ? `<div style="margin-top:6px;"><button type="button" class="btn btn-sm btn-ghost-danger" onclick="revokeAdminAttendanceApproval()">Revoke</button></div>`
-        : `<div style="margin-top:6px;"><button type="button" class="btn btn-sm btn-outline-success" onclick="grantAdminAttendanceApproval()">Approve Admin</button></div>`)
-    : "";
-
-  cell.innerHTML = `${statusBadge}${actionBtn}`;
+  cell.innerHTML = `<span class="badge badge-danger">✕ Restricted</span><div class="text-muted text-xs" style="margin-top:4px;">On-campus Teacher Only</div>`;
 }
 
 function renderAttendanceDelegationBanner() {
   const banner = document.getElementById("attendanceDelegationBanner");
   if (!banner || !currentUser) return;
 
-  const isApproved = Boolean(attendanceDelegation && attendanceDelegation.approvedByTeacher);
   if (currentUser.role === "teacher") {
     banner.classList.remove("hidden");
     banner.innerHTML = `
       <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
         <div>
-          <strong style="font-size:13.5px; color:var(--text-main);">
-            ${isApproved ? "✅ ITDA Admin Approved to Take Attendance" : "🏫 Teacher Attendance Delegation (For School Absence)"}
-          </strong>
+          <strong style="font-size:13.5px; color:#059669;">✅ Faculty / Teacher Attendance Authority</strong>
           <p class="text-xs text-muted" style="margin:2px 0 0 0;">
-            ${isApproved
-              ? `Approved by ${escapeHtml(attendanceDelegation.approvedByName)} on ${escapeHtml(attendanceDelegation.approvedAt)} (${escapeHtml(attendanceDelegation.reason)})`
-              : "If a teacher is not available at a school, approve ITDA Admin here to allow emergency daily attendance marking."}
+            Only Teachers physically present at the school/college with students can mark daily attendance (Present, Absent, Late).
           </p>
         </div>
-        <div>
-          ${isApproved
-            ? `<button type="button" class="btn btn-sm btn-ghost-danger" onclick="revokeAdminAttendanceApproval()">Revoke ITDA Admin Access</button>`
-            : `<button type="button" class="btn btn-sm btn-outline-success" onclick="grantAdminAttendanceApproval()">✓ Approve ITDA Admin</button>`}
-        </div>
+        <span class="badge badge-success">Teacher Authorized</span>
       </div>
     `;
   } else if (currentUser.role === "admin") {
     banner.classList.remove("hidden");
-    if (isApproved) {
-      banner.innerHTML = `
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
-          <div>
-            <strong style="font-size:13.5px; color:#059669;">✅ Teacher Approval Active: ITDA Admin Authorized for Daily Attendance</strong>
-            <p class="text-xs text-muted" style="margin:2px 0 0 0;">Approved by ${escapeHtml(attendanceDelegation.approvedByName)} (${escapeHtml(attendanceDelegation.reason || "Teacher unavailable at school")})</p>
-          </div>
-          <span class="badge badge-success">✓ Approved</span>
+    banner.innerHTML = `
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+        <div>
+          <strong style="font-size:13.5px; color:#dc2626;">🔒 Attendance Marking Restricted — Teacher / Faculty Only</strong>
+          <p class="text-xs text-muted" style="margin:2px 0 0 0;">
+            ITDA Admin does not meet students on campus; only Teachers spending time with students at school/college can mark attendance. Register shown in read-only audit mode.
+          </p>
         </div>
-      `;
-    } else {
-      banner.innerHTML = `
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
-          <div>
-            <strong style="font-size:13.5px; color:#b45309;">⏳ Teacher Approval Required to Mark Daily Attendance</strong>
-            <p class="text-xs text-muted" style="margin:2px 0 0 0;">ITDA Admin can mark attendance only after a Faculty / Teacher approves delegation (when a teacher is unavailable at school).</p>
-          </div>
-          <span class="badge badge-warning">Awaiting Teacher Approval</span>
-        </div>
-      `;
-    }
+        <span class="badge badge-danger">Read-Only Audit</span>
+      </div>
+    `;
   } else {
     banner.classList.add("hidden");
   }
@@ -8659,7 +9111,11 @@ function showRbacDenied(actionName, requiredRole = "Faculty / Administration") {
   const curRoleEl = document.getElementById("rbacDeniedCurrentRole");
   const reqRoleEl = document.getElementById("rbacDeniedRequiredRole");
 
-  const currentRoleName = currentUser ? (currentUser.role === "student" ? ("Student (Roll #" + currentUser.rollNumber + " - " + currentUser.displayName + ")") : RBAC_ROLES[currentUser.role]?.name) : "Guest";
+  const currentRoleName = currentUser
+    ? ((currentUser.role === "student" || currentUser.role === "parent")
+        ? (`${currentUser.role === "parent" ? "Parent" : "Student"} (Roll #${currentUser.rollNumber} - ${currentUser.displayName})`)
+        : RBAC_ROLES[currentUser.role]?.name)
+    : "Guest";
 
   if (msgEl) {
     msgEl.textContent = 'Access Restricted: You attempted to "' + actionName + '". Under Role-Based Access Control (RBAC), your current role does not have authorization for this operation.';
@@ -8682,6 +9138,7 @@ function closeRbacDeniedModal() {
 function openRbacModal() {
   const modal = document.getElementById("rbacModal");
   if (!modal) return;
+  if (!modal) return;
 
   // Sync active user details
   const nameEl = document.getElementById("rbacCurrentUserName");
@@ -8697,6 +9154,8 @@ function openRbacModal() {
   if (roleEl) {
     if (role === "student") {
       roleEl.textContent = "Roll #" + currentUser.rollNumber + " • " + (currentUser.studentData?.branch || "B.Tech CS") + " • Village: " + (currentUser.studentData?.village || "ASR Agency");
+    } else if (role === "parent") {
+      roleEl.textContent = "Parent / Guardian of " + (currentUser.childName || "Student") + " (Roll #" + currentUser.rollNumber + ")";
     } else {
       roleEl.textContent = currentUser?.designation || roleConfig.name;
     }
@@ -8706,11 +9165,13 @@ function openRbacModal() {
   // Show ONLY the authenticated role's tile in RBAC Modal
   const tileFaculty = document.getElementById("tileFaculty");
   const tileStudent = document.getElementById("tileStudent");
+  const tileParent = document.getElementById("tileParent");
   const tileAdmin = document.getElementById("tileAdmin");
   const switcherSection = document.getElementById("rbacRoleSwitcherSection");
   const studTileTitle = document.getElementById("rbacStudentTileTitle");
+  const parentTileTitle = document.getElementById("rbacParentTileTitle");
 
-  [tileFaculty, tileStudent, tileAdmin].forEach(t => {
+  [tileFaculty, tileStudent, tileParent, tileAdmin].forEach(t => {
     t?.classList.remove("active-role");
     t?.classList.add("hidden");
   });
@@ -8726,6 +9187,10 @@ function openRbacModal() {
       tileStudent?.classList.remove("hidden");
       tileStudent?.classList.add("active-role");
       if (studTileTitle) studTileTitle.textContent = `Student (Roll #${currentUser.rollNumber})`;
+    } else if (role === "parent") {
+      tileParent?.classList.remove("hidden");
+      tileParent?.classList.add("active-role");
+      if (parentTileTitle) parentTileTitle.textContent = `Parent of Roll #${currentUser.rollNumber}`;
     } else if (role === "admin") {
       tileAdmin?.classList.remove("hidden");
       tileAdmin?.classList.add("active-role");
@@ -8734,6 +9199,11 @@ function openRbacModal() {
 
   if (role === "guest" && roleEl) {
     roleEl.textContent = "Public Read-Only Directory Access • ASR District (2026)";
+  }
+
+  const matrixSection = document.getElementById("rbacMatrixSection");
+  if (matrixSection) {
+    matrixSection.classList.toggle("hidden", role === "student");
   }
 
   syncRbacAttendanceRow();
@@ -9367,7 +9837,16 @@ function darkenHex(hex, amount = 22) {
 }
 
 function applySiteConfig() {
-  const cfg = { ...DEFAULT_SITE_CONFIG, ...siteConfig };
+  const cfg = {
+    ...DEFAULT_SITE_CONFIG,
+    ...siteConfig,
+    dashboardSectionOrder: Array.isArray(siteConfig?.dashboardSectionOrder) && siteConfig.dashboardSectionOrder.length
+      ? siteConfig.dashboardSectionOrder
+      : [...DEFAULT_SITE_CONFIG.dashboardSectionOrder],
+    dashboardHiddenSections: Array.isArray(siteConfig?.dashboardHiddenSections)
+      ? siteConfig.dashboardHiddenSections
+      : []
+  };
   const root = document.documentElement;
   if (root && root.style) {
     root.style.setProperty("--primary", cfg.primaryColor);
@@ -9381,6 +9860,9 @@ function applySiteConfig() {
     root.style.setProperty("--base-font-size", cfg.fontSize || "14px");
     root.style.setProperty("--radius-lg", cfg.cardRadius || "16px");
     root.style.setProperty("--app-bg-image", cfg.bgImage ? `url("${cfg.bgImage}")` : "none");
+    root.style.setProperty("--card-bg-color", cfg.cardBgColor || "#ffffff");
+    root.style.setProperty("--card-glass-bg", hexToRgba(cfg.cardBgColor || "#ffffff", 0.84));
+    root.style.setProperty("--card-bg-image", cfg.cardBgImage ? `url("${cfg.cardBgImage}")` : "none");
   }
 
   if (document.body) {
@@ -9388,6 +9870,10 @@ function applySiteConfig() {
     document.body.setAttribute("data-sidebar-theme", cfg.sidebarTheme || "light");
     document.body.setAttribute("data-sidebar-pos", cfg.sidebarPos || "left");
     document.body.setAttribute("data-layout-density", cfg.layoutDensity || "standard");
+    document.body.setAttribute("data-card-style", cfg.cardBgStyle || "solid");
+    document.body.setAttribute("data-kpi-layout", cfg.kpiLayout || "4-col");
+    document.body.setAttribute("data-analytics-layout", cfg.analyticsLayout || "2-col");
+    document.body.setAttribute("data-split-layout", cfg.splitLayout || "2-col");
   }
 
   const brandTitleEl = document.getElementById("topbarBrandTitle");
@@ -9405,9 +9891,38 @@ function applySiteConfig() {
   if (bannerSealEl && cfg.bannerImage) bannerSealEl.src = cfg.bannerImage;
   if (tickerEl) tickerEl.textContent = cfg.tickerText || DEFAULT_SITE_CONFIG.tickerText;
 
-  if (bannerCard) bannerCard.classList.toggle("hidden", cfg.showBanner === false);
-  if (teacherToppers) teacherToppers.classList.toggle("hidden", cfg.showToppers === false);
+  if (bannerCard) bannerCard.classList.toggle("hidden", cfg.showBanner === false || cfg.dashboardHiddenSections.includes("banner"));
+  if (teacherToppers) teacherToppers.classList.toggle("hidden", cfg.showToppers === false || cfg.dashboardHiddenSections.includes("toppers"));
   if (studentToppers) studentToppers.classList.toggle("hidden", cfg.showToppers === false);
+
+  // Apply Dashboard Section Ordering & Visibility for KPI, Analytics, Split & Roster
+  const sectionIdMap = {
+    banner: "itdaBannerCard",
+    toppers: "teacherToppersSpotlight",
+    kpi: "dashKpiSection",
+    analytics: "dashAnalyticsSection",
+    split: "dashSplitSection",
+    roster: "dashRosterSection"
+  };
+
+  cfg.dashboardSectionOrder.forEach((key, idx) => {
+    const el = document.getElementById(sectionIdMap[key]);
+    if (!el) return;
+    if (el.style) el.style.order = String(idx + 1);
+    if (key !== "banner" && key !== "toppers") {
+      el.classList.toggle("hidden", cfg.dashboardHiddenSections.includes(key));
+    }
+  });
+
+  // Sync dashboard inline customizer controls
+  const syncVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+  syncVal("dashCardBgColor", cfg.cardBgColor || "#ffffff");
+  syncVal("dashCardBgStyle", cfg.cardBgStyle || "solid");
+  syncVal("dashKpiLayout", cfg.kpiLayout || "4-col");
+  syncVal("dashAnalyticsLayout", cfg.analyticsLayout || "2-col");
+  syncVal("dashSplitLayout", cfg.splitLayout || "2-col");
+  syncVal("dashCardRadius", cfg.cardRadius || "16px");
+  renderDashSectionOrderList();
 }
 
 function renderItdaControlStudio() {
@@ -9429,6 +9944,11 @@ function renderItdaControlStudio() {
   setVal("cfgSidebarPos", cfg.sidebarPos);
   setVal("cfgLayoutDensity", cfg.layoutDensity);
   setVal("cfgCardRadius", cfg.cardRadius);
+  setVal("cfgCardBgColor", cfg.cardBgColor || "#ffffff");
+  setVal("cfgCardBgStyle", cfg.cardBgStyle || "solid");
+  setVal("cfgKpiLayout", cfg.kpiLayout || "4-col");
+  setVal("cfgAnalyticsLayout", cfg.analyticsLayout || "2-col");
+  setVal("cfgSplitLayout", cfg.splitLayout || "2-col");
   setVal("cfgBrandTitle", cfg.brandTitle);
   setVal("cfgBrandSub", cfg.brandSub);
   setVal("cfgTickerText", cfg.tickerText);
@@ -9449,6 +9969,100 @@ function renderItdaControlStudio() {
   renderToppersManageTable();
 }
 
+function toggleDashCustomizerDrawer() {
+  if (!hasPermission("manage_site_config")) {
+    showRbacDenied("Customize Dashboard Cards & Layout", "ITDA District Admin Only");
+    return;
+  }
+  const drawer = document.getElementById("adminDashCustomizerDrawer");
+  if (drawer) {
+    drawer.classList.toggle("hidden");
+    renderDashSectionOrderList();
+  }
+}
+
+function clearSiteCardBgImage() {
+  if (!hasPermission("manage_site_config")) {
+    showRbacDenied("Clear Card Background Image", "ITDA District Admin Only");
+    return;
+  }
+  siteConfig.cardBgImage = "";
+  saveToStorage();
+  applySiteConfig();
+  toast("Cleared custom background image from all cards.", "info");
+}
+
+function renderDashSectionOrderList() {
+  const listEl = document.getElementById("dashSectionOrderList");
+  if (!listEl) return;
+  const order = Array.isArray(siteConfig?.dashboardSectionOrder) && siteConfig.dashboardSectionOrder.length
+    ? siteConfig.dashboardSectionOrder
+    : DEFAULT_SITE_CONFIG.dashboardSectionOrder;
+  const hidden = Array.isArray(siteConfig?.dashboardHiddenSections) ? siteConfig.dashboardHiddenSections : [];
+  const labels = {
+    banner: "ITDA Banner",
+    toppers: "Toppers List",
+    kpi: "KPI Cards",
+    analytics: "Charts & Alert",
+    split: "Records & Actions",
+    roster: "Enrolled Roster"
+  };
+
+  listEl.innerHTML = "";
+  order.forEach((key, idx) => {
+    const isHidden = hidden.includes(key) || (key === "banner" && siteConfig.showBanner === false) || (key === "toppers" && siteConfig.showToppers === false);
+    const chip = document.createElement("div");
+    chip.className = "dash-order-chip";
+    chip.innerHTML = `
+      <span>${idx + 1}. ${escapeHtml(labels[key] || key)}</span>
+      <button type="button" onclick="moveDashboardSection('${escapeHtml(key)}', -1)" title="Move Earlier" ${idx === 0 ? "disabled" : ""}>◀</button>
+      <button type="button" onclick="moveDashboardSection('${escapeHtml(key)}', 1)" title="Move Later" ${idx === order.length - 1 ? "disabled" : ""}>▶</button>
+      <button type="button" onclick="toggleDashboardSectionVisibility('${escapeHtml(key)}')" title="Toggle Card Visibility">${isHidden ? "Show" : "Hide"}</button>
+    `;
+    listEl.appendChild(chip);
+  });
+}
+
+function moveDashboardSection(sectionKey, direction) {
+  if (!hasPermission("manage_site_config")) {
+    showRbacDenied("Reorder Dashboard Cards", "ITDA District Admin Only");
+    return;
+  }
+  const order = Array.isArray(siteConfig.dashboardSectionOrder) && siteConfig.dashboardSectionOrder.length
+    ? [...siteConfig.dashboardSectionOrder]
+    : [...DEFAULT_SITE_CONFIG.dashboardSectionOrder];
+  const idx = order.indexOf(sectionKey);
+  const newIdx = idx + direction;
+  if (idx === -1 || newIdx < 0 || newIdx >= order.length) return;
+  [order[idx], order[newIdx]] = [order[newIdx], order[idx]];
+  siteConfig.dashboardSectionOrder = order;
+  saveToStorage();
+  applySiteConfig();
+  toast("Updated dashboard card order!", "success");
+}
+
+function toggleDashboardSectionVisibility(sectionKey) {
+  if (!hasPermission("manage_site_config")) {
+    showRbacDenied("Show/Hide Dashboard Card", "ITDA District Admin Only");
+    return;
+  }
+  const hidden = Array.isArray(siteConfig.dashboardHiddenSections) ? [...siteConfig.dashboardHiddenSections] : [];
+  const exists = hidden.includes(sectionKey);
+  if (exists) {
+    siteConfig.dashboardHiddenSections = hidden.filter(k => k !== sectionKey);
+    if (sectionKey === "banner") siteConfig.showBanner = true;
+    if (sectionKey === "toppers") siteConfig.showToppers = true;
+  } else {
+    hidden.push(sectionKey);
+    siteConfig.dashboardHiddenSections = hidden;
+    if (sectionKey === "banner") siteConfig.showBanner = false;
+    if (sectionKey === "toppers") siteConfig.showToppers = false;
+  }
+  saveToStorage();
+  applySiteConfig();
+  toast("Updated dashboard card visibility!", "success");
+}
+
 function updateSiteConfigField(key, value) {
   if (!hasPermission("manage_site_config")) {
     showRbacDenied("Modify Website Theme / Layout", "ITDA District Admin Only");
@@ -9460,6 +10074,11 @@ function updateSiteConfigField(key, value) {
   if (key === "primaryColor") {
     const colorInp = document.getElementById("cfgPrimaryColor");
     if (colorInp) colorInp.value = value;
+  } else if (key === "cardBgColor") {
+    const c1 = document.getElementById("cfgCardBgColor");
+    const c2 = document.getElementById("dashCardBgColor");
+    if (c1) c1.value = value;
+    if (c2) c2.value = value;
   }
   toast("Updated portal appearance & layout!", "success");
 }
@@ -9474,7 +10093,7 @@ function handleSiteImageUpload(input, targetKey) {
     toast("Please choose a valid image file.", "danger");
     return;
   }
-  const maxDim = targetKey === "bgImage" ? 1280 : 480;
+  const maxDim = (targetKey === "bgImage" || targetKey === "cardBgImage") ? 1280 : 480;
   compressImageFileToDataUrl(file, maxDim, 0.8)
     .then(dataUrl => {
       siteConfig[targetKey] = dataUrl;
@@ -9501,11 +10120,15 @@ function resetSiteConfigDefaults() {
     showRbacDenied("Reset Website Defaults", "ITDA District Admin Only");
     return;
   }
-  siteConfig = { ...DEFAULT_SITE_CONFIG };
+  siteConfig = {
+    ...DEFAULT_SITE_CONFIG,
+    dashboardSectionOrder: [...DEFAULT_SITE_CONFIG.dashboardSectionOrder],
+    dashboardHiddenSections: []
+  };
   saveToStorage();
   applySiteConfig();
   renderItdaControlStudio();
-  toast("Restored default ITDA portal colors, fonts & layout.", "info");
+  toast("Restored default ITDA portal colors, card backgrounds, fonts & layout.", "info");
 }
 
 function renderToppersSpotlight(containerId) {
@@ -9523,8 +10146,16 @@ function renderToppersSpotlight(containerId) {
     const st = students.find(s => String(s.rollNumber) === String(t.rollNumber));
     const displayName = st ? st.name : `Roll #${t.rollNumber}`;
     const photo = st?.photo || "";
+    const marksPct = getStudentMarksAverage(t.rollNumber);
+    const attPct = getStudentAttendanceStats(t.rollNumber).percentage;
     const card = document.createElement("div");
     card.className = "topper-badge-card";
+    card.setAttribute("role", "button");
+    card.setAttribute("tabindex", "0");
+    card.setAttribute("title", `Tap to view all details for ${displayName}`);
+    card.setAttribute("onclick", `openTopperDetailsModal('${escapeHtml(t.id)}', '${escapeHtml(t.rollNumber)}')`);
+    card.setAttribute("onkeydown", `if(event.key==='Enter'||event.key===' '){event.preventDefault();openTopperDetailsModal('${escapeHtml(t.id)}','${escapeHtml(t.rollNumber)}');}`);
+    card.onclick = () => openTopperDetailsModal(t.id, t.rollNumber);
     card.innerHTML = `
       <div class="topper-avatar">
         ${photo ? `<img src="${photo}" alt="${escapeHtml(displayName)}" class="student-avatar-img">` : escapeHtml(displayName.charAt(0))}
@@ -9532,11 +10163,191 @@ function renderToppersSpotlight(containerId) {
       <div class="topper-meta">
         <span class="topper-rank-pill">${escapeHtml(t.rankLabel)}</span>
         <h4>${escapeHtml(displayName)} <span class="text-xs text-muted">(#${escapeHtml(t.rollNumber)})</span></h4>
-        <p>${escapeHtml(t.note)}</p>
+        <p>${escapeHtml(t.note || `${marksPct}% Marks • ${attPct}% Attendance`)}</p>
+        <span class="topper-view-pill">View All Details →</span>
       </div>
     `;
     container.appendChild(card);
   });
+}
+
+function openTopperDetailsModal(topperId, rollNumber) {
+  const modal = document.getElementById("topperDetailsModal");
+  const content = document.getElementById("topperDetailsContent");
+  if (!modal || !content) return;
+
+  const topperEntry = toppers.find(t => String(t.id) === String(topperId))
+    || toppers.find(t => String(t.rollNumber) === String(rollNumber))
+    || { id: topperId || "", rollNumber: String(rollNumber || ""), rankLabel: "🏆 ITDA Merit Topper", note: "Academic & Attendance Excellence" };
+  const targetRoll = String(topperEntry.rollNumber || rollNumber || "");
+  const st = students.find(s => String(s.rollNumber) === targetRoll);
+  if (!st) {
+    toast(`Topper record for Roll #${targetRoll} not found.`, "warning");
+    return;
+  }
+
+  const stat = getStudentAttendanceStats(st.rollNumber);
+  const marksAvg = getStudentMarksAverage(st.rollNumber);
+  const marksGrade = computeGradeFromPercent(marksAvg);
+  const isStaff = currentUser && (currentUser.role === "teacher" || currentUser.role === "admin");
+  const isOwnAccount = currentUser && String(currentUser.rollNumber || "") === String(st.rollNumber);
+  const canViewPrivate = Boolean(isStaff || isOwnAccount);
+
+  document.getElementById("topperDetailsTitle").textContent = `${topperEntry.rankLabel} — ${st.name}`;
+  document.getElementById("topperDetailsSubtitle").textContent = `Roll #${st.rollNumber} • ${st.className || "B.Tech Computer Science"} • ${st.section || "Section A"} • Recognized by ITDA Paderu`;
+
+  const dossierBtn = document.getElementById("topperOpenDossierBtn");
+  if (dossierBtn) {
+    if (canViewPrivate) {
+      dossierBtn.classList.remove("hidden");
+      dossierBtn.onclick = () => {
+        closeTopperDetailsModal();
+        openDossierModal(st.rollNumber);
+      };
+    } else {
+      dossierBtn.classList.add("hidden");
+      dossierBtn.onclick = null;
+    }
+  }
+
+  // Subject-wise marks rows
+  const subjectRowsHtml = subjects.map((sub, idx) => {
+    const variance = sub.variance ?? (idx % 2 === 0 ? 3 : -2);
+    const subAtt = Math.min(100, Math.max(45, stat.percentage + variance));
+    const m = (marks[st.rollNumber] && marks[st.rollNumber][sub.code]) || { internal: 22, external: 54 };
+    const maxMarks = Number(sub.maxMarks) || 100;
+    const total = Math.min(maxMarks, (Number(m.internal) || 0) + (Number(m.external) || 0));
+    const pct = Math.round((total / maxMarks) * 100);
+    const grade = computeGradeFromPercent(pct);
+    return `
+      <tr>
+        <td><b>${escapeHtml(sub.code)}</b></td>
+        <td>${escapeHtml(sub.title)}<div class="student-table-sub">${escapeHtml(sub.faculty || "")}</div></td>
+        <td style="text-align:center;">${Number(m.internal) || 0} + ${Number(m.external) || 0}</td>
+        <td style="text-align:center;"><b>${total} / ${maxMarks}</b> (${pct}%)</td>
+        <td style="text-align:center;"><span class="percent-chip ${subAtt >= 75 ? 'safe' : 'danger'}">${subAtt}%</span></td>
+        <td style="text-align:center;"><span class="badge ${pct >= 40 ? 'badge-success' : 'badge-danger'}">${escapeHtml(grade)}</span></td>
+      </tr>
+    `;
+  }).join("");
+
+  // Recent 7-day attendance log
+  const recentDates = Object.keys(attendance).sort().reverse().slice(0, 7);
+  const recentHistoryHtml = recentDates.map(d => {
+    const status = (attendance[d] && attendance[d][st.rollNumber]) || "unmarked";
+    let badge = '<span class="badge badge-subtle">Not Marked</span>';
+    if (status === "present") badge = '<span class="badge badge-success">Present</span>';
+    else if (status === "absent") badge = '<span class="badge badge-danger">Absent</span>';
+    else if (status === "late") badge = '<span class="badge badge-warning">Late</span>';
+    return `
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:7px 10px; background:var(--bg-subtle); border-radius:6px; margin-bottom:5px; font-size:12px;">
+        <span>${formatDateDisplay(d)}</span>
+        ${badge}
+      </div>
+    `;
+  }).join("");
+
+  const profileFieldsHtml = canViewPrivate
+    ? `
+      <div class="profile-fields-list">
+        <div class="profile-field-item"><label>Full Name</label><span>${escapeHtml(st.name)}</span></div>
+        <div class="profile-field-item"><label>Roll Number</label><span>#${escapeHtml(st.rollNumber)}</span></div>
+        <div class="profile-field-item"><label>Course &amp; Section</label><span>${escapeHtml(st.className || 'B.Tech CSE')} • ${escapeHtml(st.section || 'Section A')}</span></div>
+        <div class="profile-field-item"><label>Admission Date</label><span>${escapeHtml(st.joiningDate || '—')}</span></div>
+        <div class="profile-field-item"><label>Email</label><span>${escapeHtml(st.email || '—')}</span></div>
+        <div class="profile-field-item"><label>Student Phone</label><span>${escapeHtml(st.phone || '—')}</span></div>
+        <div class="profile-field-item"><label>Father / Guardian (${escapeHtml(st.guardianRelation || 'Father')})</label><span>${escapeHtml(st.fatherName || '—')}</span></div>
+        ${st.motherName ? `<div class="profile-field-item"><label>Mother's Name</label><span>${escapeHtml(st.motherName)}</span></div>` : ''}
+        <div class="profile-field-item"><label>Parent Contact</label><div>${renderParentContactWidget(st, "topper")}</div></div>
+        <div class="profile-field-item"><label>Village / Hometown</label><span>${escapeHtml(st.village || '—')}</span></div>
+        <div class="profile-field-item"><label>Blood Group</label><span>${escapeHtml(st.bloodGroup || 'O+')}</span></div>
+      </div>
+    `
+    : `
+      <div class="profile-fields-list">
+        <div class="profile-field-item"><label>Full Name</label><span>${escapeHtml(st.name)}</span></div>
+        <div class="profile-field-item"><label>Roll Number</label><span>#${escapeHtml(st.rollNumber)}</span></div>
+        <div class="profile-field-item"><label>Course &amp; Section</label><span>${escapeHtml(st.className || 'B.Tech CSE')} • ${escapeHtml(st.section || 'Section A')}</span></div>
+        <div class="profile-field-item"><label>Admission Date</label><span>${escapeHtml(st.joiningDate || '—')}</span></div>
+        <div class="profile-field-item"><label>ITDA Recognition</label><span>${escapeHtml(topperEntry.rankLabel)} — ${escapeHtml(topperEntry.note || 'Merit Award')}</span></div>
+      </div>
+      <div style="margin-top:10px; padding:10px 12px; border-radius:8px; background:var(--bg-subtle); border:1px dashed var(--border-light); font-size:12px; color:var(--text-muted);">
+        🔒 Personal phone, family contact &amp; home address are restricted to Faculty, ITDA Admin, and the student's own family.
+      </div>
+    `;
+
+  content.innerHTML = `
+    <div class="topper-hero-card">
+      <div style="display:flex; align-items:center; gap:14px;">
+        <div class="topper-avatar" style="width:60px; height:60px; font-size:22px;">
+          ${st.photo ? `<img src="${st.photo}" alt="${escapeHtml(st.name)}" class="student-avatar-img">` : escapeHtml(st.name.charAt(0))}
+        </div>
+        <div>
+          <span class="topper-rank-pill">${escapeHtml(topperEntry.rankLabel)}</span>
+          <h3 style="margin:2px 0; font-size:18px;">${escapeHtml(st.name)} <span class="text-sm text-muted">(#${escapeHtml(st.rollNumber)})</span></h3>
+          <p class="text-sm" style="margin:0; color:#92400e;">${escapeHtml(topperEntry.note || "Academic Excellence")}</p>
+        </div>
+      </div>
+      <div class="topper-hero-metrics">
+        <div class="topper-hero-stat">
+          <span>Marks Avg</span>
+          <strong>${marksAvg}% (${escapeHtml(marksGrade)})</strong>
+        </div>
+        <div class="topper-hero-stat">
+          <span>Attendance</span>
+          <strong>${stat.percentage}%</strong>
+        </div>
+        <div class="topper-hero-stat">
+          <span>Present Days</span>
+          <strong>${stat.presentDays}/${stat.totalDays}</strong>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:grid; grid-template-columns: 1.5fr 1fr; gap:18px; margin-bottom:18px;">
+      <div>
+        <div class="modal-section-title">Topper Profile &amp; Recognition Details</div>
+        ${profileFieldsHtml}
+      </div>
+      <div>
+        <div class="modal-section-title">Attendance Summary &amp; Recent Log</div>
+        <div style="display:flex; flex-direction:column; gap:6px; font-size:12.5px; background:var(--bg-subtle); padding:12px; border-radius:10px; margin-bottom:10px;">
+          <div style="display:flex; justify-content:space-between;"><span>Total Academic Days:</span> <b>${stat.totalDays}</b></div>
+          <div style="display:flex; justify-content:space-between;"><span>Present Days:</span> <b style="color:var(--success);">${stat.presentDays}</b></div>
+          <div style="display:flex; justify-content:space-between;"><span>Late Marks:</span> <b style="color:var(--warning);">${stat.lateDays}</b></div>
+          <div style="display:flex; justify-content:space-between;"><span>Absent Days:</span> <b style="color:var(--danger);">${stat.absentDays}</b></div>
+          <div style="display:flex; justify-content:space-between;"><span>Standing:</span> <span class="badge ${stat.percentage >= 75 ? 'badge-success' : 'badge-danger'}">${stat.percentage >= 75 ? 'Exam Eligible' : 'Shortage'}</span></div>
+        </div>
+        <div style="max-height:175px; overflow-y:auto;">${recentHistoryHtml || '<p class="text-xs text-muted">No recent attendance records.</p>'}</div>
+      </div>
+    </div>
+
+    <div class="modal-section-title">Subject-Wise Marks &amp; Academic Performance</div>
+    <div class="table-responsive">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>CODE</th>
+            <th>SUBJECT &amp; FACULTY</th>
+            <th style="text-align:center;">INT + EXT</th>
+            <th style="text-align:center;">TOTAL / MAX</th>
+            <th style="text-align:center;">ATTENDANCE</th>
+            <th style="text-align:center;">GRADE</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${subjectRowsHtml || '<tr><td colspan="6" class="text-muted" style="text-align:center;">No subjects configured.</td></tr>'}
+        </tbody>
+      </table>
+    </div>
+  `;
+
+  modal.showModal();
+}
+
+function closeTopperDetailsModal() {
+  const modal = document.getElementById("topperDetailsModal");
+  if (modal) modal.close();
 }
 
 function renderToppersManageTable() {
@@ -9554,7 +10365,7 @@ function renderToppersManageTable() {
     const tr = document.createElement("tr");
     tr.innerHTML = `
       <td><span class="topper-rank-pill">${escapeHtml(t.rankLabel)}</span></td>
-      <td><b>#${escapeHtml(t.rollNumber)}</b> — ${escapeHtml(st?.name || "Student")}</td>
+      <td><b>#${escapeHtml(t.rollNumber)}</b> — <a href="javascript:void(0)" onclick="openTopperDetailsModal('${escapeHtml(t.id)}', '${escapeHtml(t.rollNumber)}')" style="font-weight:700; color:var(--primary); text-decoration:none;">${escapeHtml(st?.name || "Student")}</a></td>
       <td>${escapeHtml(t.note)}</td>
       <td style="text-align:center;">
         <button type="button" class="btn btn-sm ${t.featured !== false ? 'btn-outline-success' : 'btn-outline'}" onclick="toggleTopperHighlight('${escapeHtml(t.id)}')">
@@ -9562,6 +10373,7 @@ function renderToppersManageTable() {
         </button>
       </td>
       <td style="text-align:center;">
+        <button type="button" class="btn btn-sm btn-outline" onclick="openTopperDetailsModal('${escapeHtml(t.id)}', '${escapeHtml(t.rollNumber)}')" title="View Topper All Details">👁 View</button>
         <button type="button" class="btn btn-sm btn-ghost-danger" onclick="deleteTopper('${escapeHtml(t.id)}')">🗑</button>
       </td>
     `;
@@ -9591,6 +10403,7 @@ function handleAddTopper(event) {
   renderToppersManageTable();
   renderToppersSpotlight("teacherToppersGrid");
   renderToppersSpotlight("studentToppersGrid");
+  renderToppersSpotlight("parentToppersGrid");
   document.getElementById("topperAchievementInput").value = "";
   toast(`Added Roll #${roll} to Highlighted Toppers List!`, "success");
 }
@@ -9607,6 +10420,7 @@ function toggleTopperHighlight(topperId) {
   renderToppersManageTable();
   renderToppersSpotlight("teacherToppersGrid");
   renderToppersSpotlight("studentToppersGrid");
+  renderToppersSpotlight("parentToppersGrid");
 }
 
 function deleteTopper(topperId) {
@@ -9619,6 +10433,7 @@ function deleteTopper(topperId) {
   renderToppersManageTable();
   renderToppersSpotlight("teacherToppersGrid");
   renderToppersSpotlight("studentToppersGrid");
+  renderToppersSpotlight("parentToppersGrid");
   toast("Removed entry from Toppers List.", "info");
 }
 
@@ -9649,6 +10464,7 @@ function autoPickTopScorers() {
   renderToppersManageTable();
   renderToppersSpotlight("teacherToppersGrid");
   renderToppersSpotlight("studentToppersGrid");
+  renderToppersSpotlight("parentToppersGrid");
   toast("Auto-highlighted top 3 scorers from Marks & Attendance!", "success");
 }
 
@@ -10229,4 +11045,585 @@ function resetDirectoryDataToDefaults() {
     switchDirectoryView(currentDirectoryView);
     toast("Restored original 2026 Directory dataset.", "info");
   });
+}
+
+// ========================================================
+// PARENT ROLE PORTAL & PARENT-FACULTY-ITDA CONVERSATIONS
+// ========================================================
+function seedDefaultParentConversations() {
+  const s1 = students[0];
+  if (!s1) return;
+  parentConversations = [
+    {
+      id: "CONV-101",
+      rollNumber: s1.rollNumber,
+      studentName: s1.name,
+      parentName: s1.fatherName || "Mr. Ch. Narayana",
+      topic: "School Performance & Marks Review",
+      updatedAt: "2026-12-05",
+      messages: [
+        {
+          id: "MSG-1",
+          senderRole: "parent",
+          senderName: s1.fatherName || "Mr. Ch. Narayana",
+          topic: "School Performance & Marks Review",
+          text: "Respected Faculty, I am observing my son's attendance and Data Structures marks. Please let us know if he needs extra lab practice.",
+          snapshot: "Attendance: 89% • Marks Avg: 81%",
+          sentAt: "05 Dec 2026"
+        },
+        {
+          id: "MSG-2",
+          senderRole: "teacher",
+          senderName: "Prof. R. V. Sharma",
+          topic: "Reply",
+          text: "Your son is doing well in class and attending lab sessions regularly. Keep encouraging consistent attendance above 85%.",
+          snapshot: "",
+          sentAt: "05 Dec 2026"
+        }
+      ]
+    }
+  ];
+}
+
+function updateParentMessagesBadge() {
+  const badge = document.getElementById("parentMsgCounter");
+  if (!badge) return;
+  const totalConvs = parentConversations.length;
+  badge.textContent = totalConvs;
+  badge.style.display = totalConvs > 0 ? "inline-block" : "none";
+}
+
+function renderParentDashboard() {
+  if (!currentUser || currentUser.role !== "parent") return;
+  const roll = currentUser.rollNumber;
+  const s = students.find(item => String(item.rollNumber) === String(roll)) || currentUser.studentData;
+  if (!s) return;
+
+  const stat = getStudentAttendanceStats(roll);
+  const marksAvg = getStudentMarksAverage(roll);
+  const marksGrade = computeGradeFromPercent(marksAvg);
+
+  const avatar = document.getElementById("parentChildAvatar");
+  if (avatar) {
+    if (s.photo) {
+      avatar.innerHTML = `<img src="${s.photo}" alt="${escapeHtml(s.name)}" class="student-avatar-img">`;
+    } else {
+      avatar.textContent = s.name.charAt(0);
+    }
+  }
+  const guardLabel = document.getElementById("parentGuardianBannerLabel");
+  if (guardLabel) guardLabel.textContent = `PARENT PORTAL • GUARDIAN: ${s.fatherName || currentUser.displayName}`;
+
+  document.getElementById("parentChildName").textContent = s.name;
+  document.getElementById("parentChildRoll").textContent = s.rollNumber;
+  document.getElementById("parentChildClass").textContent = s.className || "B.Tech Computer Science";
+  document.getElementById("parentChildSection").textContent = s.section || "Section A";
+  document.getElementById("parentChildVillage").textContent = s.village || "ASR Agency";
+
+  const statusBadge = document.getElementById("parentChildStatusBadge");
+  const statusText = document.getElementById("parentChildAttText");
+  if (statusBadge && statusText) {
+    if (stat.percentage >= 75) {
+      statusBadge.style.borderColor = "var(--success)";
+      statusText.textContent = "Safe Standing (≥ 75%)";
+      statusText.style.color = "#ffffff";
+    } else {
+      statusBadge.style.borderColor = "var(--danger)";
+      statusText.textContent = "Attendance Shortage (< 75%)";
+      statusText.style.color = "#fca5a5";
+    }
+  }
+
+  document.getElementById("parentKpiAttPct").textContent = `${stat.percentage}%`;
+  document.getElementById("parentKpiAttDays").textContent = `${stat.presentDays} / ${stat.totalDays} days`;
+  document.getElementById("parentKpiMarksPct").textContent = `${marksAvg}%`;
+  document.getElementById("parentKpiMarksGrade").textContent = `Overall Grade: ${marksGrade}`;
+  document.getElementById("parentKpiPresent").textContent = stat.presentDays;
+  document.getElementById("parentKpiLate").textContent = `${stat.lateDays} late marks`;
+  document.getElementById("parentKpiAbsent").textContent = stat.absentDays;
+  const approvedLeaves = leaves.filter(l => String(l.rollNumber) === String(roll) && l.status === "Approved");
+  document.getElementById("parentKpiLeaves").textContent = `${approvedLeaves.length} approved leaves`;
+
+  // Child Subject-Wise Performance Table
+  const tbody = document.getElementById("parentSubjectsTbody");
+  if (tbody) {
+    tbody.innerHTML = "";
+    subjects.forEach((sub, idx) => {
+      const variance = sub.variance ?? (idx % 2 === 0 ? 3 : -2);
+      const subAtt = Math.min(100, Math.max(45, stat.percentage + variance));
+      const m = (marks[roll] && marks[roll][sub.code]) || { internal: 22, external: 54 };
+      const maxMarks = Number(sub.maxMarks) || 100;
+      const total = Math.min(maxMarks, (Number(m.internal) || 0) + (Number(m.external) || 0));
+      const pct = Math.round((total / maxMarks) * 100);
+      const grade = computeGradeFromPercent(pct);
+
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td><b>${escapeHtml(sub.code)}</b></td>
+        <td>${escapeHtml(sub.title)}</td>
+        <td>${escapeHtml(sub.faculty)}</td>
+        <td style="text-align:center;"><span class="percent-chip ${subAtt >= 75 ? 'safe' : 'danger'}">${subAtt}%</span></td>
+        <td style="text-align:center;">${Number(m.internal) || 0} + ${Number(m.external) || 0}</td>
+        <td style="text-align:center;"><b>${total} / ${maxMarks}</b></td>
+        <td style="text-align:center;"><span class="badge ${pct >= 40 ? 'badge-success' : 'badge-danger'}">${grade}</span></td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  // Recent 10-Day Timeline
+  const timeline = document.getElementById("parentRecentTimeline");
+  if (timeline) {
+    timeline.innerHTML = "";
+    const dates = Object.keys(attendance).sort().reverse().slice(0, 10);
+    dates.forEach(d => {
+      const mark = attendance[d][roll] || "unmarked";
+      let badge = `<span class="badge badge-subtle">Unmarked</span>`;
+      if (mark === "present") badge = `<span class="badge badge-success">✓ Present</span>`;
+      else if (mark === "absent") badge = `<span class="badge badge-danger">✕ Absent</span>`;
+      else if (mark === "late") badge = `<span class="badge badge-warning">⏱ Late</span>`;
+
+      const item = document.createElement("div");
+      item.className = "timeline-item";
+      item.innerHTML = `<span class="timeline-date">${formatDateDisplay(d)}</span><div>${badge}</div>`;
+      timeline.appendChild(item);
+    });
+  }
+
+  // Child Leave History
+  const leavesList = document.getElementById("parentChildLeavesList");
+  if (leavesList) {
+    leavesList.innerHTML = "";
+    const myLeaves = leaves.filter(l => String(l.rollNumber) === String(roll));
+    if (myLeaves.length === 0) {
+      leavesList.innerHTML = `<p class="text-muted text-sm" style="padding: 12px;">No leave applications submitted by your child.</p>`;
+    } else {
+      myLeaves.forEach(l => {
+        let badge = `<span class="badge badge-warning">Pending</span>`;
+        if (l.status === "Approved") badge = `<span class="badge badge-success">✓ Approved</span>`;
+        else if (l.status === "Rejected") badge = `<span class="badge badge-danger">✕ Rejected</span>`;
+        const card = document.createElement("div");
+        card.className = "leave-request-card";
+        card.innerHTML = `
+          <div class="leave-request-head">
+            <span class="badge badge-subtle">${escapeHtml(l.leaveType)}</span>
+            ${badge}
+          </div>
+          <p style="font-size:12.5px; font-weight:700; margin-bottom:4px;">${formatDateDisplay(l.fromDate)} → ${formatDateDisplay(l.toDate)}</p>
+          <p style="font-size:12px; color:var(--text-muted); margin-bottom:6px;">${escapeHtml(l.reason)}</p>
+          <button type="button" class="btn btn-sm btn-outline" onclick="openLeaveLetterModal('${escapeHtml(l.id)}')">📄 Read Letter</button>
+        `;
+        leavesList.appendChild(card);
+      });
+    }
+  }
+
+  renderToppersSpotlight("parentToppersGrid");
+}
+
+function renderParentMessagesPage() {
+  if (!currentUser || currentUser.role !== "parent") return;
+  const roll = currentUser.rollNumber;
+  const threadEl = document.getElementById("parentChatThread");
+  const subEl = document.getElementById("parentChatHeaderSub");
+  const countBadge = document.getElementById("parentChatCountBadge");
+  if (!threadEl) return;
+
+  const conv = parentConversations.find(c => String(c.rollNumber) === String(roll));
+  const messages = conv ? conv.messages : [];
+  if (subEl) subEl.textContent = `Child: ${currentUser.childName || "Student"} (Roll #${roll})`;
+  if (countBadge) countBadge.textContent = `${messages.length} messages`;
+
+  threadEl.innerHTML = "";
+  if (messages.length === 0) {
+    threadEl.innerHTML = `<p class="text-muted text-sm" style="text-align:center; padding: 24px;">No messages yet. Send your child's school performance note to Faculty on the left.</p>`;
+    return;
+  }
+
+  messages.forEach(m => {
+    const roleLabel = m.senderRole === "admin" ? "🏛️ ITDA Admin" : (m.senderRole === "teacher" ? "👨‍🏫 Faculty" : "👪 Parent");
+    const bubble = document.createElement("div");
+    bubble.className = `chat-bubble ${m.senderRole}`;
+    bubble.innerHTML = `
+      <div class="chat-bubble-head">
+        <span>${roleLabel} • ${escapeHtml(m.senderName)}</span>
+        <span>${escapeHtml(m.sentAt)}</span>
+      </div>
+      ${m.topic && m.topic !== "Reply" ? `<div class="text-xs" style="font-weight:700; color:var(--primary); margin-bottom:3px;">Topic: ${escapeHtml(m.topic)}</div>` : ''}
+      <div>${escapeHtml(m.text)}</div>
+      ${m.snapshot ? `<div class="chat-snapshot-pill">📊 ${escapeHtml(m.snapshot)}</div>` : ''}
+    `;
+    threadEl.appendChild(bubble);
+  });
+}
+
+function handleParentSendMessage(event) {
+  event.preventDefault();
+  if (!hasPermission("message_faculty") || currentUser?.role !== "parent") {
+    showRbacDenied("Send Parent Performance Message to Faculty", "Authenticated Parent");
+    return;
+  }
+
+  const roll = currentUser.rollNumber;
+  const s = students.find(item => String(item.rollNumber) === String(roll)) || currentUser.studentData;
+  const topic = document.getElementById("parentMsgTopicSelect")?.value || "School Performance";
+  const text = document.getElementById("parentMsgTextInput")?.value.trim() || "";
+  const includeSnapshot = document.getElementById("parentIncludeSnapshotCheck")?.checked;
+  if (!text) return;
+
+  let snapshot = "";
+  if (includeSnapshot) {
+    const stat = getStudentAttendanceStats(roll);
+    const marksAvg = getStudentMarksAverage(roll);
+    snapshot = `Child Roll #${roll} (${s?.name || ""}) • Attendance: ${stat.percentage}% (${stat.presentDays}/${stat.totalDays} days) • Marks Avg: ${marksAvg}% (${computeGradeFromPercent(marksAvg)})`;
+  }
+
+  let conv = parentConversations.find(c => String(c.rollNumber) === String(roll));
+  if (!conv) {
+    conv = {
+      id: `CONV-${Date.now()}`,
+      rollNumber: roll,
+      studentName: s?.name || currentUser.childName || `Roll #${roll}`,
+      parentName: currentUser.displayName,
+      topic,
+      updatedAt: todayDateString(),
+      messages: []
+    };
+    parentConversations.unshift(conv);
+  }
+
+  conv.topic = topic;
+  conv.updatedAt = todayDateString();
+  conv.messages.push({
+    id: `MSG-${Date.now()}`,
+    senderRole: "parent",
+    senderName: currentUser.displayName,
+    topic,
+    text,
+    snapshot,
+    sentAt: formatDateDisplay(todayDateString())
+  });
+
+  saveToStorage();
+  updateParentMessagesBadge();
+  document.getElementById("parentMessageForm")?.reset();
+  const snapChk = document.getElementById("parentIncludeSnapshotCheck");
+  if (snapChk) snapChk.checked = true;
+  renderParentMessagesPage();
+  toast("Sent child performance message to Faculty!", "success");
+}
+
+function renderTeacherParentChatPage() {
+  if (!hasPermission("reply_parent_conversation")) {
+    showRbacDenied("View Parent-Faculty Conversations", "Faculty or ITDA District Admin");
+    return;
+  }
+
+  const listEl = document.getElementById("teacherParentChatList");
+  const adminBadge = document.getElementById("teacherParentChatAdminBadge");
+  const isAdmin = hasPermission("delete_parent_conversation");
+  if (adminBadge) {
+    adminBadge.textContent = isAdmin ? "🏛️ ITDA Admin: View, Reply & Delete" : "👨‍🏫 Faculty: Read & Reply Only";
+  }
+  if (!listEl) return;
+
+  const query = document.getElementById("parentChatSearchInput")?.value.trim().toLowerCase() || "";
+  const filtered = parentConversations.filter(c => {
+    if (!query) return true;
+    const msgHay = (c.messages || []).map(m => m.text).join(" ").toLowerCase();
+    return String(c.rollNumber).toLowerCase().includes(query) ||
+      String(c.studentName || "").toLowerCase().includes(query) ||
+      String(c.parentName || "").toLowerCase().includes(query) ||
+      msgHay.includes(query);
+  });
+
+  listEl.innerHTML = "";
+  if (filtered.length === 0) {
+    listEl.innerHTML = `<div class="card" style="text-align:center; padding:32px; color:var(--text-muted);">No parent–faculty conversations found.</div>`;
+    return;
+  }
+
+  filtered.forEach(conv => {
+    const card = document.createElement("div");
+    card.className = "parent-conv-card";
+    const safeConvId = escapeHtml(conv.id);
+
+    const msgsHtml = (conv.messages || []).map(m => {
+      const roleLabel = m.senderRole === "admin" ? "🏛️ ITDA Admin" : (m.senderRole === "teacher" ? "👨‍🏫 Faculty" : "👪 Parent");
+      return `
+        <div class="chat-bubble ${escapeHtml(m.senderRole)}">
+          <div class="chat-bubble-head">
+            <span>${roleLabel} • ${escapeHtml(m.senderName)} (${escapeHtml(m.sentAt)})</span>
+            ${isAdmin ? `<button type="button" class="btn btn-sm btn-ghost-danger" style="padding:2px 6px; font-size:10px;" onclick="deleteParentMessage('${safeConvId}', '${escapeHtml(m.id)}')" title="Delete Message (ITDA Admin)">🗑</button>` : ''}
+          </div>
+          ${m.topic && m.topic !== "Reply" ? `<div class="text-xs" style="font-weight:700; color:var(--primary); margin-bottom:3px;">Topic: ${escapeHtml(m.topic)}</div>` : ''}
+          <div>${escapeHtml(m.text)}</div>
+          ${m.snapshot ? `<div class="chat-snapshot-pill">📊 ${escapeHtml(m.snapshot)}</div>` : ''}
+        </div>
+      `;
+    }).join("");
+
+    card.innerHTML = `
+      <div class="card-head" style="margin-bottom:12px;">
+        <div>
+          <h3 class="card-title">Roll #${escapeHtml(conv.rollNumber)} — ${escapeHtml(conv.studentName)}</h3>
+          <p class="card-subtitle">Parent: ${escapeHtml(conv.parentName)} • Topic: ${escapeHtml(conv.topic || "Performance")}</p>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <span class="badge badge-subtle">${(conv.messages || []).length} msgs</span>
+          ${isAdmin ? `<button type="button" class="btn btn-sm btn-ghost-danger" onclick="deleteParentConversation('${safeConvId}')">🗑 Delete Conversation</button>` : ''}
+        </div>
+      </div>
+
+      <div class="chat-thread-list">${msgsHtml}</div>
+
+      <form onsubmit="handleStaffReplyToParent(event, '${safeConvId}')" style="display:flex; gap:8px; flex-wrap:wrap;">
+        <input type="text" id="replyInput_${safeConvId}" class="form-input" style="flex:1; min-width:220px;" placeholder="Reply to parent as ${escapeHtml(currentUser.displayName)}..." required>
+        <button type="submit" class="btn btn-primary btn-sm">Send Reply</button>
+      </form>
+    `;
+    listEl.appendChild(card);
+  });
+}
+
+function handleStaffReplyToParent(event, convId) {
+  event.preventDefault();
+  if (!hasPermission("reply_parent_conversation")) {
+    showRbacDenied("Reply to Parent Conversation", "Faculty / ITDA Admin");
+    return;
+  }
+  const conv = parentConversations.find(c => String(c.id) === String(convId));
+  const inp = document.getElementById(`replyInput_${convId}`);
+  const text = inp?.value.trim() || "";
+  if (!conv || !text) return;
+
+  conv.updatedAt = todayDateString();
+  conv.messages.push({
+    id: `MSG-${Date.now()}`,
+    senderRole: currentUser.role === "admin" ? "admin" : "teacher",
+    senderName: currentUser.displayName,
+    topic: "Reply",
+    text,
+    snapshot: "",
+    sentAt: formatDateDisplay(todayDateString())
+  });
+
+  saveToStorage();
+  renderTeacherParentChatPage();
+  toast(`Replied to ${conv.parentName} (Roll #${conv.rollNumber}).`, "success");
+}
+
+function deleteParentConversation(convId) {
+  if (!hasPermission("delete_parent_conversation")) {
+    showRbacDenied("Delete Parent-Faculty Conversation", "ITDA District Admin Only");
+    return;
+  }
+  const conv = parentConversations.find(c => String(c.id) === String(convId));
+  if (!conv) return;
+  if (!confirm(`Delete entire Parent–Faculty conversation for ${conv.studentName} (Roll #${conv.rollNumber})?`)) return;
+  parentConversations = parentConversations.filter(c => String(c.id) !== String(convId));
+  saveToStorage();
+  updateParentMessagesBadge();
+  renderTeacherParentChatPage();
+  toast("Deleted Parent–Faculty conversation.", "info");
+}
+
+function deleteParentMessage(convId, msgId) {
+  if (!hasPermission("delete_parent_conversation")) {
+    showRbacDenied("Delete Conversation Message", "ITDA District Admin Only");
+    return;
+  }
+  const conv = parentConversations.find(c => String(c.id) === String(convId));
+  if (!conv) return;
+  conv.messages = (conv.messages || []).filter(m => String(m.id) !== String(msgId));
+  if (conv.messages.length === 0) {
+    parentConversations = parentConversations.filter(c => String(c.id) !== String(convId));
+  }
+  saveToStorage();
+  updateParentMessagesBadge();
+  renderTeacherParentChatPage();
+  toast("Deleted message from conversation.", "info");
+}
+
+// ========================================================
+// ITDA ADMIN SCHOOL & COLLEGE REFERRALS ENGINE
+// ========================================================
+function seedDefaultReferrals() {
+  studentReferrals = [
+    {
+      id: "REF-101",
+      studentName: "K. SRAVANI",
+      guardianName: "Mr. K. Raju",
+      parentContact: "+91 94401 11223",
+      village: "Hukumpeta, ASR District",
+      institutionType: "Junior College (Intermediate)",
+      targetInstitution: "APTWRS Junior College, Paderu",
+      courseClass: "Intermediate MPC (1st Year)",
+      reason: "ITDA Tribal Welfare Hostel & Merit Seat Referral",
+      referredBy: "Project Officer (I/C) • ITDA Paderu",
+      referredAt: formatDateDisplay(todayDateString()),
+      status: "Referred"
+    },
+    {
+      id: "REF-102",
+      studentName: "G. NAGESWARA RAO",
+      guardianName: "Mr. G. Appa Rao",
+      parentContact: "+91 94402 33445",
+      village: "Chintapalli, ASR District",
+      institutionType: "Degree / B.Tech College",
+      targetInstitution: "Andhra University College of Engineering, Visakhapatnam",
+      courseClass: "B.Tech Computer Science",
+      reason: "ITDA Post-Matric Scholarship Sponsorship & Admission Referral",
+      referredBy: "Project Officer (I/C) • ITDA Paderu",
+      referredAt: formatDateDisplay(todayDateString()),
+      status: "Referred"
+    }
+  ];
+}
+
+function updateReferralsBadge() {
+  const badge = document.getElementById("referralsCounter");
+  if (!badge) return;
+  const openCount = (studentReferrals || []).filter(r => r.status === "Referred").length;
+  badge.textContent = String(openCount);
+}
+
+function openReferralModal() {
+  if (!hasPermission("refer_student")) {
+    showRbacDenied(
+      "Refer Student to School / College",
+      "ITDA District Admin Only (Teachers can enroll referred students)"
+    );
+    return;
+  }
+  const modal = document.getElementById("referralModal");
+  const form = document.getElementById("referralForm");
+  if (form) form.reset();
+  if (modal) modal.showModal();
+}
+
+function closeReferralModal() {
+  const modal = document.getElementById("referralModal");
+  if (modal) modal.close();
+}
+
+function handleSaveReferral(event) {
+  event.preventDefault();
+  if (!hasPermission("refer_student")) {
+    showRbacDenied("Issue School / College Referral", "ITDA District Admin Only");
+    return;
+  }
+  const studentName = document.getElementById("refStudentName")?.value.trim() || "";
+  const targetInstitution = document.getElementById("refTargetInstitution")?.value.trim() || "";
+  const courseClass = document.getElementById("refCourseClass")?.value.trim() || "";
+  if (!studentName || !targetInstitution || !courseClass) return;
+
+  const entry = {
+    id: `REF-${Math.floor(100 + Math.random() * 900)}-${Date.now().toString().slice(-3)}`,
+    studentName,
+    guardianName: document.getElementById("refGuardianName")?.value.trim() || "Guardian",
+    parentContact: document.getElementById("refParentPhone")?.value.trim() || "",
+    village: document.getElementById("refVillage")?.value.trim() || "ASR Agency",
+    institutionType: document.getElementById("refInstitutionType")?.value || "Other School / College (Anywhere)",
+    targetInstitution,
+    courseClass,
+    reason: document.getElementById("refReason")?.value.trim() || "ITDA Official Admission Referral",
+    referredBy: currentUser?.displayName || "Project Officer (I/C) • ITDA Paderu",
+    referredAt: formatDateDisplay(todayDateString()),
+    status: "Referred"
+  };
+
+  studentReferrals.unshift(entry);
+  saveToStorage();
+  updateReferralsBadge();
+  closeReferralModal();
+  renderReferralsPage();
+  toast(`Issued referral (${entry.id}) for ${studentName} to ${targetInstitution}!`, "success");
+}
+
+function renderReferralsPage() {
+  const tbody = document.getElementById("referralsTableTbody");
+  const createBtn = document.getElementById("referralsCreateBtn");
+  const isAdmin = hasPermission("refer_student");
+  const canAdmit = hasPermission("add_student");
+  if (createBtn) {
+    createBtn.classList.toggle("hidden", !isAdmin);
+  }
+  if (!tbody) return;
+
+  const query = document.getElementById("referralSearchInput")?.value.trim().toLowerCase() || "";
+  const filtered = (studentReferrals || []).filter(r => {
+    if (!query) return true;
+    return [r.id, r.studentName, r.guardianName, r.targetInstitution, r.village, r.courseClass, r.institutionType]
+      .some(v => String(v || "").toLowerCase().includes(query));
+  });
+
+  tbody.innerHTML = "";
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:28px; color:var(--text-muted);">No ITDA student referrals found.</td></tr>`;
+    return;
+  }
+
+  filtered.forEach(r => {
+    const tr = document.createElement("tr");
+    const isEnrolled = r.status && r.status !== "Referred";
+    const statusBadge = isEnrolled
+      ? `<span class="badge badge-success">✓ ${escapeHtml(r.status)}${r.admittedRoll ? ` (Roll #${escapeHtml(r.admittedRoll)})` : ""}</span>`
+      : `<span class="badge badge-warning">Referred • Pending Admission</span>`;
+
+    tr.innerHTML = `
+      <td><b>${escapeHtml(r.id)}</b><div class="student-table-sub">${escapeHtml(r.referredAt || "")}</div></td>
+      <td>
+        <div class="student-table-name">${escapeHtml(r.studentName)}</div>
+        <div class="student-table-sub">Guardian: ${escapeHtml(r.guardianName || "—")} • ${escapeHtml(r.village || "ASR")}</div>
+        ${r.parentContact ? `<div style="margin-top:4px;">${renderParentContactWidget({ rollNumber: r.id, name: r.studentName, parentContact: r.parentContact }, "ref")}</div>` : ""}
+      </td>
+      <td>
+        <div class="student-table-name">${escapeHtml(r.targetInstitution)}</div>
+        <div class="student-table-sub">${escapeHtml(r.institutionType)}</div>
+      </td>
+      <td><b>${escapeHtml(r.courseClass)}</b></td>
+      <td><span class="text-sm">${escapeHtml(r.reason)}</span></td>
+      <td>${statusBadge}</td>
+      <td style="text-align:center;">
+        <div style="display:flex; gap:6px; justify-content:center; flex-wrap:wrap;">
+          ${canAdmit && !isEnrolled ? `<button type="button" class="btn btn-sm btn-outline-success" onclick="admitReferredStudent('${escapeHtml(r.id)}')">✓ Admit to Class</button>` : ""}
+          ${isAdmin ? `<button type="button" class="btn btn-sm btn-ghost-danger" onclick="deleteReferral('${escapeHtml(r.id)}')" title="Remove Referral">🗑</button>` : ""}
+        </div>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function admitReferredStudent(refId) {
+  if (!hasPermission("add_student")) {
+    showRbacDenied("Admit Referred Student to Class Register", "Faculty / Teacher Only");
+    return;
+  }
+  const ref = (studentReferrals || []).find(r => String(r.id) === String(refId));
+  if (!ref) return;
+  openAdmissionModal();
+  activeReferralAdmissionId = ref.id;
+
+  const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+  setVal("admissionName", ref.studentName || "");
+  setVal("admissionFather", ref.guardianName || "");
+  setVal("admissionVillage", ref.village || "");
+  setVal("admissionClass", ref.courseClass || "B.Tech Computer Science");
+  setVal("admissionParentPhone", ref.parentContact || "");
+  setVal("admissionParentWhatsapp", ref.parentContact || "");
+  toast(`Pre-filled admission form from Referral ${ref.id}. Complete roll & details to enroll.`, "info");
+}
+
+function deleteReferral(refId) {
+  if (!hasPermission("refer_student")) {
+    showRbacDenied("Delete Student Referral", "ITDA District Admin Only");
+    return;
+  }
+  studentReferrals = (studentReferrals || []).filter(r => String(r.id) !== String(refId));
+  saveToStorage();
+  updateReferralsBadge();
+  renderReferralsPage();
+  toast(`Removed referral ${refId}.`, "info");
 }

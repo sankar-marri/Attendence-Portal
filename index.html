@@ -37,6 +37,10 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
           <span>🎓 Student (Roll #)</span>
         </button>
+        <button type="button" class="role-tab" id="tabParent" onclick="switchLoginRole('parent')" title="Parent Access (Observe Child Performance & Message Faculty)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>👪 Parent (Roll #)</span>
+        </button>
         <button type="button" class="role-tab" id="tabAdmin" onclick="switchLoginRole('admin')" title="ITDA District Administrative Access">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           <span>🏛️ ITDA Admin</span>
@@ -109,6 +113,42 @@
         </div>
       </form>
 
+      <!-- Parent Login Form -->
+      <form id="parentLoginForm" class="auth-form hidden" onsubmit="handleParentLogin(event)">
+        <div class="form-group">
+          <label for="parentRollInput">Child's Student Roll Number</label>
+          <div class="input-with-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+            <input type="text" id="parentRollInput" placeholder="Enter Child Roll # (e.g. 1, 2, 5...)" required value="1">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="parentPassInput">Parent Password</label>
+          <div class="input-with-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <input type="password" id="parentPassInput" placeholder="••••••••" required value="parent123">
+          </div>
+        </div>
+
+        <div class="quick-student-select">
+          <label for="quickParentDropdown">Or Quick-Select Child (Demo Parent):</label>
+          <select id="quickParentDropdown" onchange="selectDemoParentStudent(this.value)">
+            <!-- Populated dynamically via JS -->
+          </select>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block">
+          <span>Enter Parent Portal</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+        </button>
+
+        <div class="demo-account-hint">
+          <span>Demo Parent Login:</span>
+          <code>Any Child Roll # (1–46) / parent123</code>
+        </div>
+      </form>
+
       <p id="loginError" class="auth-error-msg"></p>
 
       <!-- Direct Public Directory Access Button -->
@@ -147,7 +187,7 @@
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
           Dashboard Overview
         </button>
-        <button class="nav-item" data-page="teacher-register" onclick="navigateTo('teacher-register')">
+        <button class="nav-item" id="navTakeAttendanceBtn" data-page="teacher-register" onclick="navigateTo('teacher-register')">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M15 2H9a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V3a1 1 0 0 0-1-1Z"/><path d="m9 14 2 2 4-4"/></svg>
           Take Attendance
         </button>
@@ -167,6 +207,16 @@
         <button class="nav-item" data-page="manage-academics" onclick="navigateTo('manage-academics')">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/></svg>
           Subjects & Marks
+        </button>
+        <button class="nav-item" data-page="teacher-parent-chat" onclick="navigateTo('teacher-parent-chat')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          Parent Conversations
+          <span class="badge-counter" id="parentMsgCounter">0</span>
+        </button>
+        <button class="nav-item" id="navReferralsBtn" data-page="itda-referrals" onclick="navigateTo('itda-referrals')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+          School &amp; College Referrals
+          <span class="badge-counter" id="referralsCounter">0</span>
         </button>
         <button class="nav-item hidden" id="navItdaControlBtn" data-page="itda-control" onclick="navigateTo('itda-control')">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -219,6 +269,27 @@
         </button>
       </nav>
 
+      <!-- PARENT NAVIGATION LINKS -->
+      <nav class="sidebar-nav hidden" id="parentNav">
+        <p class="nav-section-title">PARENT PORTAL</p>
+        <button class="nav-item active" data-page="parent-dashboard" onclick="navigateTo('parent-dashboard')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          Child Performance Hub
+        </button>
+        <button class="nav-item" data-page="parent-messages" onclick="navigateTo('parent-messages')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          Send Performance to Faculty
+        </button>
+        <button class="nav-item" data-page="asr-directory" onclick="navigateTo('asr-directory')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          ASR Officers (2026)
+        </button>
+        <button type="button" class="nav-item itda-info-nav" onclick="openItdaInfoModal()">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+          ITDA Paderu Info
+        </button>
+      </nav>
+
       <!-- Sidebar User Profile & Logout -->
       <div class="sidebar-footer">
         <div class="user-brief">
@@ -230,7 +301,7 @@
         </div>
 
         <!-- Sidebar RBAC Status Pill & Modal Launcher -->
-        <button type="button" class="btn btn-sm btn-outline-success rbac-sidebar-btn" onclick="openRbacModal()" title="Open Role-Based Access Control & Roll Selector">
+        <button type="button" class="btn btn-sm btn-outline-success rbac-sidebar-btn" id="sidebarRbacBtn" onclick="openRbacModal()" title="Open Role-Based Access Control & Roll Selector">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           <span id="sidebarRbacRoleLabel">RBAC: Faculty</span>
         </button>
@@ -278,6 +349,9 @@
             <button type="button" class="mode-switch-btn" id="modeStudent" onclick="switchPortalMode('student')" title="Authenticated Student Session">
               <span id="modeStudentLabel">🎓 Student (Roll #)</span>
             </button>
+            <button type="button" class="mode-switch-btn hidden" id="modeParent" onclick="switchPortalMode('parent')" title="Authenticated Parent Session">
+              <span id="modeParentLabel">👪 Parent (Roll #)</span>
+            </button>
             <button type="button" class="mode-switch-btn" id="modeAdmin" onclick="switchPortalMode('admin')" title="Authenticated ITDA District Admin Session">
               <span>🏛️ ITDA Admin</span>
             </button>
@@ -292,7 +366,7 @@
           </div>
 
           <!-- RBAC & Permissions Control Button -->
-          <button type="button" class="btn btn-sm btn-outline-success topbar-rbac-btn" onclick="openRbacModal()" title="Role-Based Access Control (RBAC) Permissions Matrix & Roll Switcher">
+          <button type="button" class="btn btn-sm btn-outline-success topbar-rbac-btn" id="topbarRbacBtn" onclick="openRbacModal()" title="Role-Based Access Control (RBAC) Permissions Matrix & Roll Switcher">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
             <span id="topbarRbacBadge">RBAC Permissions</span>
           </button>
@@ -315,11 +389,15 @@
             <span>ASR Directory & Villages</span>
           </button>
 
-          <!-- Quick Action Button in Topbar (For Teachers) -->
+          <!-- Quick Action Button in Topbar (Teachers add student; ITDA Admin refers to School/College) -->
           <div id="teacherTopbarActions">
-            <button class="btn btn-primary" onclick="openAdmissionModal()">
+            <button class="btn btn-primary" id="teacherTopbarAddBtn" onclick="openAdmissionModal()">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
               <span>Add New Student</span>
+            </button>
+            <button class="btn btn-primary hidden" id="adminTopbarReferBtn" onclick="openReferralModal()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+              <span>Refer to School / College</span>
             </button>
           </div>
 
@@ -337,8 +415,103 @@
         <!-- ================= PAGE 1: TEACHER DASHBOARD ================= -->
         <section id="page-teacher-dashboard" class="content-view">
 
+          <!-- ITDA ADMIN ONLY: INLINE CARD LAYOUT & ALL-WEBSITE CARD BACKGROUND STUDIO -->
+          <div class="card admin-dash-studio-bar mb-4 hidden" id="adminDashCustomizerBar">
+            <div class="card-head" style="margin-bottom:0;">
+              <div>
+                <h3 class="card-title">🎨 ITDA Admin Dashboard &amp; Website Card Studio</h3>
+                <p class="card-subtitle">Change any card layout, reorder/hide dashboard cards, or customize all website card backgrounds</p>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <button type="button" class="btn btn-sm btn-primary" onclick="toggleDashCustomizerDrawer()" id="dashCustomizerToggleBtn">⚙️ Customize Cards &amp; Layout</button>
+                <button type="button" class="btn btn-sm btn-outline" onclick="navigateTo('itda-control')">Full Site Studio →</button>
+                <button type="button" class="btn btn-sm btn-ghost-danger" onclick="resetSiteConfigDefaults()">↺ Reset All</button>
+              </div>
+            </div>
+
+            <div class="dash-studio-drawer hidden" id="adminDashCustomizerDrawer">
+              <div class="dash-studio-grid">
+                <div>
+                  <label class="dash-studio-label" for="dashCardBgColor">All Website Cards Background Color</label>
+                  <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                    <input type="color" id="dashCardBgColor" class="form-input" style="width:52px; height:36px; padding:3px;" onchange="updateSiteConfigField('cardBgColor', this.value)">
+                    <button type="button" class="swatch-btn" style="background:#ffffff;" title="Pure White" onclick="updateSiteConfigField('cardBgColor', '#ffffff')"></button>
+                    <button type="button" class="swatch-btn" style="background:#f0fdf4;" title="ITDA Mint" onclick="updateSiteConfigField('cardBgColor', '#f0fdf4')"></button>
+                    <button type="button" class="swatch-btn" style="background:#eff6ff;" title="Sky Blue" onclick="updateSiteConfigField('cardBgColor', '#eff6ff')"></button>
+                    <button type="button" class="swatch-btn" style="background:#fffbeb;" title="Warm Cream" onclick="updateSiteConfigField('cardBgColor', '#fffbeb')"></button>
+                    <button type="button" class="swatch-btn" style="background:#f5f3ff;" title="Soft Lavender" onclick="updateSiteConfigField('cardBgColor', '#f5f3ff')"></button>
+                    <button type="button" class="swatch-btn" style="background:#1e293b;" title="Dark Slate" onclick="updateSiteConfigField('cardBgColor', '#1e293b')"></button>
+                  </div>
+                </div>
+
+                <div>
+                  <label class="dash-studio-label" for="dashCardBgStyle">Card Surface Style (All Website Cards)</label>
+                  <select id="dashCardBgStyle" class="form-select" onchange="updateSiteConfigField('cardBgStyle', this.value)">
+                    <option value="solid">Solid Clean Surface</option>
+                    <option value="glass">Frosted Translucent Glass</option>
+                    <option value="soft-gradient">Soft Diagonal Gradient</option>
+                    <option value="tinted">Brand Accent Tinted</option>
+                    <option value="bordered">Bold Highlight Border</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label class="dash-studio-label">Card Background Image (All Website Cards)</label>
+                  <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-sm btn-outline" onclick="document.getElementById('dashCardBgImageInput').click()">🖼️ Upload Card Image</button>
+                    <button type="button" class="btn btn-sm btn-ghost-danger" onclick="clearSiteCardBgImage()">✕ Clear</button>
+                    <input type="file" id="dashCardBgImageInput" class="hidden" accept="image/*" onchange="handleSiteImageUpload(this, 'cardBgImage')">
+                  </div>
+                </div>
+
+                <div>
+                  <label class="dash-studio-label" for="dashKpiLayout">KPI Cards Layout</label>
+                  <select id="dashKpiLayout" class="form-select" onchange="updateSiteConfigField('kpiLayout', this.value)">
+                    <option value="4-col">4 Cards in 1 Row (Default)</option>
+                    <option value="2-col">2 × 2 Wide Grid</option>
+                    <option value="3-col">3 Columns Grid</option>
+                    <option value="1-col">1 Column Stacked</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label class="dash-studio-label" for="dashAnalyticsLayout">Charts &amp; Alert Cards Layout</label>
+                  <select id="dashAnalyticsLayout" class="form-select" onchange="updateSiteConfigField('analyticsLayout', this.value)">
+                    <option value="2-col">Side-by-Side (1 : 1)</option>
+                    <option value="wide-left">Wide Chart + Alert (2 : 1)</option>
+                    <option value="reversed">Reversed (Alert Left, Chart Right)</option>
+                    <option value="1-col">Stacked Full Width</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label class="dash-studio-label" for="dashSplitLayout">Records &amp; Actions Layout + Corners</label>
+                  <div style="display:flex; gap:6px;">
+                    <select id="dashSplitLayout" class="form-select" onchange="updateSiteConfigField('splitLayout', this.value)">
+                      <option value="2-col">2 Columns (Default)</option>
+                      <option value="reversed">Actions Left, Records Right</option>
+                      <option value="1-col">Stacked Full Width</option>
+                    </select>
+                    <select id="dashCardRadius" class="form-select" style="max-width:125px;" onchange="updateSiteConfigField('cardRadius', this.value)">
+                      <option value="16px">Rounded 16px</option>
+                      <option value="6px">Sharp 6px</option>
+                      <option value="24px">Pill 24px</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <div style="margin-top:14px; padding-top:12px; border-top:1px dashed var(--border-light);">
+                <div class="dash-studio-label" style="margin-bottom:8px;">Reorder or Show/Hide Any Dashboard Card Section:</div>
+                <div id="dashSectionOrderList" class="dash-section-order-list">
+                  <!-- Populated dynamically via JS -->
+                </div>
+              </div>
+            </div>
+          </div>
+
           <!-- PADERU ITDA LEADERSHIP & INSTITUTIONAL NOTICE BANNER -->
-          <div class="itda-banner-card mb-4" id="itdaBannerCard">
+          <div class="itda-banner-card mb-4" id="itdaBannerCard" data-dash-section="banner">
             <div class="itda-banner-left">
               <div class="itda-banner-badge">GOVERNMENT OF ANDHRA PRADESH • TRIBAL WELFARE DEPARTMENT</div>
               <h2 id="itdaBannerHeadline">Integrated Tribal Development Agency (ITDA) — Paderu</h2>
@@ -355,11 +528,11 @@
           </div>
 
           <!-- Highlighted Academic Toppers Spotlight (Controlled by ITDA Admin) -->
-          <div class="card toppers-spotlight-card mb-4" id="teacherToppersSpotlight">
+          <div class="card toppers-spotlight-card mb-4" id="teacherToppersSpotlight" data-dash-section="toppers">
             <div class="card-head" style="margin-bottom: 12px;">
               <div>
                 <h3 class="card-title">🏆 ITDA Highlighted Toppers & Merit List</h3>
-                <p class="card-subtitle">Top performing students recognized by ITDA Paderu Administration</p>
+                <p class="card-subtitle">Top performing students recognized by ITDA Paderu Administration • Tap any topper profile to view all details</p>
               </div>
               <button type="button" class="btn btn-sm btn-outline hidden" id="teacherToppersManageBtn" onclick="navigateTo('itda-control')">Manage Toppers →</button>
             </div>
@@ -369,7 +542,7 @@
           </div>
 
           <!-- KPI Cards Row -->
-          <div class="kpi-grid">
+          <div class="kpi-grid" id="dashKpiSection" data-dash-section="kpi">
             <div class="kpi-card purple">
               <div class="kpi-icon-box">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -416,7 +589,7 @@
           </div>
 
           <!-- Visual Analytics & Charts Section -->
-          <div class="analytics-row">
+          <div class="analytics-row" id="dashAnalyticsSection" data-dash-section="analytics">
             <!-- Donut Chart Card -->
             <div class="card analytics-card">
               <div class="card-head">
@@ -424,7 +597,7 @@
                   <h3 class="card-title">Today's Attendance Ratio</h3>
                   <p class="card-subtitle" id="donutDateLabel">Current Date Distribution</p>
                 </div>
-                <button class="btn btn-sm btn-outline" onclick="navigateTo('teacher-register')">Mark Attendance →</button>
+                <button class="btn btn-sm btn-outline" id="dashDonutMarkAttBtn" onclick="navigateTo('teacher-register')">Mark Attendance →</button>
               </div>
               <div class="donut-chart-container">
                 <div class="donut-chart-wrapper" id="todayDonutChart">
@@ -474,7 +647,7 @@
           </div>
 
           <!-- Quick Access Sections & Recent Dates -->
-          <div class="dashboard-split-grid">
+          <div class="dashboard-split-grid" id="dashSplitSection" data-dash-section="split">
             <div class="card">
               <div class="card-head">
                 <h3 class="card-title">Recent Attendance Records</h3>
@@ -491,7 +664,7 @@
                 <span class="text-muted text-sm">One-click management</span>
               </div>
               <div class="quick-action-buttons">
-                <button class="action-tile" onclick="openAdmissionModal()">
+                <button class="action-tile" id="dashNewAdmissionBtn" onclick="openAdmissionModal()">
                   <div class="tile-icon bg-purple-soft">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></svg>
                   </div>
@@ -501,13 +674,23 @@
                   </div>
                 </button>
 
-                <button class="action-tile" onclick="navigateTo('teacher-register')">
+                <button class="action-tile" id="dashTakeAttendanceBtn" onclick="navigateTo('teacher-register')">
                   <div class="tile-icon bg-green-soft">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 12 2 2 4-4"/><circle cx="12" cy="12" r="10"/></svg>
                   </div>
                   <div>
                     <strong>Take Attendance</strong>
                     <p>Mark daily present/absent for classes</p>
+                  </div>
+                </button>
+
+                <button class="action-tile hidden" id="dashReferStudentBtn" onclick="openReferralModal()">
+                  <div class="tile-icon bg-purple-soft">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+                  </div>
+                  <div>
+                    <strong>Refer to School / College</strong>
+                    <p>Issue ITDA student referral anywhere</p>
                   </div>
                 </button>
 
@@ -524,14 +707,14 @@
             </div>
           </div>
           <!-- Enrolled Students Quick Table on Dashboard (All 46 Students) -->
-          <div class="card mt-4">
+          <div class="card mt-4" id="dashRosterSection" data-dash-section="roster">
             <div class="card-head">
               <div>
                 <h3 class="card-title">Enrolled Students Attendance Roster (All 46 Students)</h3>
                 <p class="card-subtitle">Active student names, roll numbers, villages, and cumulative attendance percentage</p>
               </div>
               <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                <button type="button" class="btn btn-sm btn-primary" onclick="navigateTo('teacher-register')">Mark Daily Attendance →</button>
+                <button type="button" class="btn btn-sm btn-primary" id="dashRosterMarkAttBtn" onclick="navigateTo('teacher-register')">Mark Daily Attendance →</button>
                 <button type="button" class="btn btn-sm btn-outline" onclick="navigateTo('teacher-students')">Full Student Directory →</button>
               </div>
             </div>
@@ -675,6 +858,14 @@
                   <span>+ New Student</span>
                 </button>
               </div>
+
+              <div class="filter-group hidden" id="directoryReferStudentBtn">
+                <label>&nbsp;</label>
+                <button class="btn btn-primary" onclick="openReferralModal()">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+                  <span>+ Refer to School / College</span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -768,7 +959,7 @@
             <div class="card-head">
               <div>
                 <h3 class="card-title">Attendance Shortage Defaulters List</h3>
-                <p class="card-subtitle">Students with attendance less than 75% across total academic days</p>
+                <p class="card-subtitle">Students with attendance less than 75% • Tap Parent Number to Call directly, or tap WhatsApp logo</p>
               </div>
               <button class="btn btn-sm btn-outline-danger" onclick="downloadShortageReport()">
                 ↓ Export Defaulters List
@@ -905,7 +1096,7 @@
             <div class="card-head" style="margin-bottom: 12px;">
               <div>
                 <h3 class="card-title">🏆 ITDA Highlighted Toppers & Merit Spotlight</h3>
-                <p class="card-subtitle">Top performing batch students honored by ITDA Paderu</p>
+                <p class="card-subtitle">Top performing batch students honored by ITDA Paderu • Tap any profile to view merit &amp; marks details</p>
               </div>
               <span class="badge badge-warning">Merit List 2026</span>
             </div>
@@ -1341,6 +1532,45 @@
           </div>
         </section>
 
+        <!-- ================= PAGE 14: ITDA STUDENT SCHOOL & COLLEGE REFERRALS ================= -->
+        <section id="page-itda-referrals" class="content-view hidden">
+          <div class="card mb-4">
+            <div class="card-head" style="flex-wrap:wrap; gap:12px;">
+              <div>
+                <h3 class="card-title">🏫 ITDA Student Referrals (Schools &amp; Colleges — Anywhere)</h3>
+                <p class="card-subtitle" id="referralsPageSub">ITDA District Admin refers tribal students to any school, junior college, polytechnic, or degree college; Teachers enroll referred students into class registers.</p>
+              </div>
+              <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                <input type="search" id="referralSearchInput" class="form-input" style="min-width:240px;" placeholder="Search student, institution, mandal..." oninput="renderReferralsPage()">
+                <button type="button" class="btn btn-primary hidden" id="referralsCreateBtn" onclick="openReferralModal()">
+                  + Refer Student to School / College
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>REF ID</th>
+                    <th>STUDENT &amp; GUARDIAN</th>
+                    <th>TARGET SCHOOL / COLLEGE</th>
+                    <th>CLASS / COURSE</th>
+                    <th>REASON / SCHEME</th>
+                    <th>STATUS</th>
+                    <th style="text-align:center;">ACTION</th>
+                  </tr>
+                </thead>
+                <tbody id="referralsTableTbody">
+                  <!-- Populated dynamically via JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
         <!-- ================= PAGE 13: ITDA ADMIN SITE STUDIO & TOPPERS CONTROL ================= -->
         <section id="page-itda-control" class="content-view hidden">
           <div class="card mb-4">
@@ -1441,13 +1671,70 @@
                 </div>
               </div>
 
-              <div class="form-group">
-                <label for="cfgCardRadius">Card Corner Style</label>
-                <select id="cfgCardRadius" class="form-select" onchange="updateSiteConfigField('cardRadius', this.value)">
-                  <option value="16px">Modern Rounded (16px)</option>
-                  <option value="6px">Sharp Enterprise (6px)</option>
-                  <option value="24px">Soft Pill Cards (24px)</option>
-                </select>
+              <div class="form-row mb-3">
+                <div class="form-group flex-1">
+                  <label for="cfgCardBgColor">All Website Cards Background Color</label>
+                  <input type="color" id="cfgCardBgColor" class="form-input" style="height:40px; padding:4px;" onchange="updateSiteConfigField('cardBgColor', this.value)">
+                </div>
+                <div class="form-group flex-1">
+                  <label for="cfgCardBgStyle">All Cards Surface Style</label>
+                  <select id="cfgCardBgStyle" class="form-select" onchange="updateSiteConfigField('cardBgStyle', this.value)">
+                    <option value="solid">Solid Clean Surface</option>
+                    <option value="glass">Frosted Translucent Glass</option>
+                    <option value="soft-gradient">Soft Diagonal Gradient</option>
+                    <option value="tinted">Brand Accent Tinted</option>
+                    <option value="bordered">Bold Highlight Border</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-group mb-3">
+                <label>All Website Cards Background Image</label>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-sm btn-outline" onclick="document.getElementById('cfgCardBgImageInput').click()">🖼️ Upload Card Background Image</button>
+                  <button type="button" class="btn btn-sm btn-ghost-danger" onclick="clearSiteCardBgImage()">✕ Clear Card Image</button>
+                </div>
+                <input type="file" id="cfgCardBgImageInput" class="hidden" accept="image/*" onchange="handleSiteImageUpload(this, 'cardBgImage')">
+              </div>
+
+              <div class="form-row mb-3">
+                <div class="form-group flex-1">
+                  <label for="cfgKpiLayout">KPI Cards Layout</label>
+                  <select id="cfgKpiLayout" class="form-select" onchange="updateSiteConfigField('kpiLayout', this.value)">
+                    <option value="4-col">4 Cards in 1 Row</option>
+                    <option value="2-col">2 × 2 Grid</option>
+                    <option value="3-col">3 Columns Grid</option>
+                    <option value="1-col">1 Column Stacked</option>
+                  </select>
+                </div>
+                <div class="form-group flex-1">
+                  <label for="cfgAnalyticsLayout">Analytics Cards Layout</label>
+                  <select id="cfgAnalyticsLayout" class="form-select" onchange="updateSiteConfigField('analyticsLayout', this.value)">
+                    <option value="2-col">Side-by-Side (1 : 1)</option>
+                    <option value="wide-left">Wide Chart + Alert (2 : 1)</option>
+                    <option value="reversed">Reversed Order</option>
+                    <option value="1-col">Stacked Full Width</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group flex-1">
+                  <label for="cfgSplitLayout">Dashboard Split Cards Layout</label>
+                  <select id="cfgSplitLayout" class="form-select" onchange="updateSiteConfigField('splitLayout', this.value)">
+                    <option value="2-col">2 Columns (Default)</option>
+                    <option value="reversed">Reversed (Actions First)</option>
+                    <option value="1-col">Stacked Full Width</option>
+                  </select>
+                </div>
+                <div class="form-group flex-1">
+                  <label for="cfgCardRadius">Card Corner Style</label>
+                  <select id="cfgCardRadius" class="form-select" onchange="updateSiteConfigField('cardRadius', this.value)">
+                    <option value="16px">Modern Rounded (16px)</option>
+                    <option value="6px">Sharp Enterprise (6px)</option>
+                    <option value="24px">Soft Pill Cards (24px)</option>
+                  </select>
+                </div>
               </div>
             </div>
 
@@ -1556,6 +1843,211 @@
           </div>
         </section>
 
+        <!-- ================= PAGE 14: PARENT CHILD PERFORMANCE HUB ================= -->
+        <section id="page-parent-dashboard" class="content-view hidden">
+          <!-- Parent Child Hero Banner -->
+          <div class="student-hero-banner mb-4">
+            <div class="student-hero-content">
+              <div class="student-avatar-big" id="parentChildAvatar">P</div>
+              <div class="student-hero-text">
+                <span class="student-badge-role" id="parentGuardianBannerLabel">PARENT PORTAL • GUARDIAN VIEW</span>
+                <h2 id="parentChildName">Child Name</h2>
+                <div class="student-tags">
+                  <span><b>Roll No:</b> <span id="parentChildRoll">1</span></span>
+                  <span><b>Class:</b> <span id="parentChildClass">B.Tech Computer Science</span></span>
+                  <span><b>Section:</b> <span id="parentChildSection">Section A</span></span>
+                  <span><b>Village:</b> <span id="parentChildVillage">—</span></span>
+                </div>
+              </div>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:8px; align-items:flex-end;">
+              <div class="student-status-indicator" id="parentChildStatusBadge">
+                <div class="indicator-icon">✓</div>
+                <div>
+                  <span class="indicator-title">School Standing</span>
+                  <strong class="indicator-status" id="parentChildAttText">Good Standing</strong>
+                </div>
+              </div>
+              <button type="button" class="btn btn-sm btn-primary" onclick="navigateTo('parent-messages')">
+                💬 Send Performance Report to Faculty →
+              </button>
+            </div>
+          </div>
+
+          <!-- Toppers Spotlight (Read-Only) -->
+          <div class="card toppers-spotlight-card mb-4" id="parentToppersSpotlight">
+            <div class="card-head" style="margin-bottom: 12px;">
+              <div>
+                <h3 class="card-title">🏆 ITDA Highlighted Toppers &amp; Merit List</h3>
+                <p class="card-subtitle">Top performing batch students recognized by ITDA Paderu • Tap any profile to view merit &amp; marks details</p>
+              </div>
+              <span class="badge badge-warning">Merit List 2026</span>
+            </div>
+            <div class="toppers-grid" id="parentToppersGrid">
+              <!-- Populated dynamically -->
+            </div>
+          </div>
+
+          <!-- Child Performance KPIs -->
+          <div class="kpi-grid mb-4">
+            <div class="kpi-card green">
+              <div class="kpi-body">
+                <span class="kpi-label">Child Attendance %</span>
+                <strong class="kpi-value" id="parentKpiAttPct">0%</strong>
+                <span class="kpi-foot" id="parentKpiAttDays">0 / 0 days</span>
+              </div>
+            </div>
+            <div class="kpi-card purple">
+              <div class="kpi-body">
+                <span class="kpi-label">Academic Marks Avg</span>
+                <strong class="kpi-value" id="parentKpiMarksPct">0%</strong>
+                <span class="kpi-foot" id="parentKpiMarksGrade">Grade —</span>
+              </div>
+            </div>
+            <div class="kpi-card blue">
+              <div class="kpi-body">
+                <span class="kpi-label">Days Present / Late</span>
+                <strong class="kpi-value" id="parentKpiPresent">0</strong>
+                <span class="kpi-foot" id="parentKpiLate">0 late marks</span>
+              </div>
+            </div>
+            <div class="kpi-card red">
+              <div class="kpi-body">
+                <span class="kpi-label">Days Absent</span>
+                <strong class="kpi-value" id="parentKpiAbsent">0</strong>
+                <span class="kpi-foot" id="parentKpiLeaves">0 approved leaves</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Child Subject-Wise Marks & Attendance Table -->
+          <div class="card mb-4">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">Child Subject-Wise Attendance &amp; Exam Performance</h3>
+                <p class="card-subtitle">Read-only observation of your child's subject progress</p>
+              </div>
+              <button type="button" class="btn btn-sm btn-outline-primary" onclick="navigateTo('parent-messages')">
+                Send Feedback to Faculty →
+              </button>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>SUBJECT CODE</th>
+                    <th>SUBJECT NAME</th>
+                    <th>FACULTY</th>
+                    <th style="text-align:center;">ATTENDANCE %</th>
+                    <th style="text-align:center;">INTERNAL / EXT</th>
+                    <th style="text-align:center;">TOTAL</th>
+                    <th style="text-align:center;">GRADE</th>
+                  </tr>
+                </thead>
+                <tbody id="parentSubjectsTbody">
+                  <!-- Populated dynamically -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Recent Attendance & Leave History -->
+          <div class="dashboard-split-grid">
+            <div class="card">
+              <div class="card-head">
+                <h3 class="card-title">Recent 10-Day Attendance</h3>
+                <span class="text-muted text-sm">Daily register log</span>
+              </div>
+              <div class="timeline-records" id="parentRecentTimeline"></div>
+            </div>
+            <div class="card">
+              <div class="card-head">
+                <h3 class="card-title">Child's Leave Applications</h3>
+                <span class="text-muted text-sm">Approval status</span>
+              </div>
+              <div class="student-leaves-list" id="parentChildLeavesList"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= PAGE 15: PARENT -> FACULTY CONVERSATION ================= -->
+        <section id="page-parent-messages" class="content-view hidden">
+          <div class="split-leave-view">
+            <!-- Send Child Performance / Feedback Form -->
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h3 class="card-title">Send Child Performance &amp; Note to Faculty</h3>
+                  <p class="card-subtitle">Your message is visible to Faculty and monitored by ITDA Admin</p>
+                </div>
+              </div>
+              <form id="parentMessageForm" onsubmit="handleParentSendMessage(event)">
+                <div class="form-group mb-3">
+                  <label for="parentMsgTopicSelect">Topic / Performance Area *</label>
+                  <select id="parentMsgTopicSelect" class="form-select" required>
+                    <option value="School Performance & Marks Review">School Performance &amp; Marks Review</option>
+                    <option value="Attendance & Hostel Follow-up">Attendance &amp; Hostel Follow-up</option>
+                    <option value="Home Study & Conduct Update">Home Study &amp; Conduct Update</option>
+                    <option value="Health / Leave Clarification">Health / Leave Clarification</option>
+                  </select>
+                </div>
+
+                <div class="form-group mb-3">
+                  <label for="parentMsgTextInput">Message / Observation for Faculty *</label>
+                  <textarea id="parentMsgTextInput" rows="4" class="form-textarea" placeholder="Write your observation about your child's school performance, study progress, or question for Faculty..." required></textarea>
+                </div>
+
+                <label style="display:flex; align-items:center; gap:8px; margin-bottom:14px; font-size:12.5px; cursor:pointer;">
+                  <input type="checkbox" id="parentIncludeSnapshotCheck" checked>
+                  <span>Attach child's current Attendance % &amp; Marks summary automatically</span>
+                </label>
+
+                <button type="submit" class="btn btn-primary btn-block">
+                  <span>💬 Send Performance Message to Faculty</span>
+                </button>
+              </form>
+            </div>
+
+            <!-- Live Conversation Thread -->
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h3 class="card-title">Parent ↔ Faculty Conversation Thread</h3>
+                  <p class="card-subtitle" id="parentChatHeaderSub">Conversation history for your child</p>
+                </div>
+                <span class="badge badge-subtle" id="parentChatCountBadge">0 messages</span>
+              </div>
+              <div class="chat-thread-list" id="parentChatThread">
+                <!-- Populated dynamically -->
+              </div>
+              <p class="text-xs text-muted">Note: ITDA Admin has oversight access to all Parent–Faculty conversations.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= PAGE 16: FACULTY & ITDA ADMIN PARENT CONVERSATIONS ================= -->
+        <section id="page-teacher-parent-chat" class="content-view hidden">
+          <div class="card mb-4">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">Parent ↔ Faculty Conversations</h3>
+                <p class="card-subtitle" id="teacherParentChatSubtitle">Read parent performance updates, reply to parents (ITDA Admin can also delete conversations)</p>
+              </div>
+              <span class="badge badge-purple" id="teacherParentChatAdminBadge">Oversight Mode</span>
+            </div>
+            <div class="filter-toolbar">
+              <div class="filter-group flex-1">
+                <label for="parentChatSearchInput">Filter by Student Roll #, Name, or Parent:</label>
+                <input type="search" id="parentChatSearchInput" class="form-input" placeholder="Search roll #, student name, or message..." oninput="renderTeacherParentChatPage()">
+              </div>
+            </div>
+          </div>
+
+          <div class="parent-conv-list" id="teacherParentChatList">
+            <!-- Populated dynamically -->
+          </div>
+        </section>
+
       </div>
     </main>
   </div>
@@ -1645,7 +2137,7 @@
 
         <!-- Parent / Guardian Details -->
         <div class="modal-section-title">
-          <span>3. Parent & Guardian Information</span>
+          <span>3. Parent & Guardian Information (Call, WhatsApp &amp; Parent Portal)</span>
         </div>
         <div class="form-row">
           <div class="form-group flex-1">
@@ -1653,8 +2145,35 @@
             <input type="text" id="admissionFather" class="form-input" placeholder="e.g. Mr. Narayana Rao">
           </div>
           <div class="form-group flex-1">
-            <label for="admissionParentPhone">Parent Contact Number</label>
-            <input type="tel" id="admissionParentPhone" class="form-input" placeholder="+91 94401 23456">
+            <label for="admissionMother">Mother's Name</label>
+            <input type="text" id="admissionMother" class="form-input" placeholder="e.g. Mrs. Lakshmi Devi">
+          </div>
+          <div class="form-group flex-1">
+            <label for="admissionGuardianRelation">Primary Guardian</label>
+            <select id="admissionGuardianRelation" class="form-select">
+              <option value="Father">Father</option>
+              <option value="Mother">Mother</option>
+              <option value="Uncle / Aunt">Uncle / Aunt</option>
+              <option value="Legal Guardian">Legal Guardian</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group flex-1">
+            <label for="admissionParentPhone">Parent Contact Number (Tap to Call)</label>
+            <input type="tel" id="admissionParentPhone" class="form-input" placeholder="+91 94401 23456" oninput="syncParentWhatsappField('admission')">
+          </div>
+          <div class="form-group flex-1">
+            <label for="admissionParentWhatsapp">Parent WhatsApp Number (WhatsApp Logo)</label>
+            <input type="tel" id="admissionParentWhatsapp" class="form-input" placeholder="+91 94401 23456" oninput="handleCustomWhatsappInput('admission')">
+            <label class="whatsapp-same-toggle">
+              <input type="checkbox" id="admissionWhatsappSame" checked onchange="toggleParentWhatsappSame('admission')">
+              <span>Same as Parent Contact number</span>
+            </label>
+          </div>
+          <div class="form-group flex-1">
+            <label for="admissionParentPassword">Parent Portal Password</label>
+            <input type="text" id="admissionParentPassword" class="form-input" value="parent123" placeholder="parent123">
           </div>
         </div>
 
@@ -1793,16 +2312,44 @@
 
         <div class="form-row">
           <div class="form-group flex-1">
-            <label for="editFather">Father's Name</label>
+            <label for="editFather">Father's / Guardian's Name</label>
             <input type="text" id="editFather" class="form-input">
           </div>
           <div class="form-group flex-1">
-            <label for="editParentPhone">Parent Contact</label>
-            <input type="tel" id="editParentPhone" class="form-input">
+            <label for="editMother">Mother's Name</label>
+            <input type="text" id="editMother" class="form-input" placeholder="Optional">
+          </div>
+          <div class="form-group flex-1">
+            <label for="editGuardianRelation">Primary Guardian</label>
+            <select id="editGuardianRelation" class="form-select">
+              <option value="Father">Father</option>
+              <option value="Mother">Mother</option>
+              <option value="Uncle / Aunt">Uncle / Aunt</option>
+              <option value="Legal Guardian">Legal Guardian</option>
+            </select>
           </div>
           <div class="form-group flex-1">
             <label for="editVillage">Village / Hometown</label>
             <input type="text" id="editVillage" class="form-input">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group flex-1">
+            <label for="editParentPhone">Parent Contact Number (Call)</label>
+            <input type="tel" id="editParentPhone" class="form-input" oninput="syncParentWhatsappField('edit')">
+          </div>
+          <div class="form-group flex-1">
+            <label for="editParentWhatsapp">Parent WhatsApp Number</label>
+            <input type="tel" id="editParentWhatsapp" class="form-input" placeholder="Same as Call if blank" oninput="handleCustomWhatsappInput('edit')">
+            <label class="whatsapp-same-toggle">
+              <input type="checkbox" id="editWhatsappSame" checked onchange="toggleParentWhatsappSame('edit')">
+              <span>Same as Parent Contact number</span>
+            </label>
+          </div>
+          <div class="form-group flex-1">
+            <label for="editParentPassword">Parent Portal Password</label>
+            <input type="text" id="editParentPassword" class="form-input" placeholder="parent123">
           </div>
         </div>
 
@@ -1890,6 +2437,28 @@
 
       <div class="modal-footer">
         <button type="button" class="btn btn-outline" onclick="closeDossierModal()">Close</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ================= MODAL: TOPPER FULL DETAILS ================= -->
+  <dialog id="topperDetailsModal" class="app-modal modal-lg">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" id="topperDetailsTitle">🏆 ITDA Topper Profile &amp; Merit Record</h2>
+          <p class="modal-subtitle" id="topperDetailsSubtitle">Recognized for Academic Excellence &amp; Attendance by ITDA Paderu</p>
+        </div>
+        <button type="button" class="modal-close-btn" onclick="closeTopperDetailsModal()">✕</button>
+      </div>
+
+      <div class="dossier-body" id="topperDetailsContent">
+        <!-- Populated dynamically via JS -->
+      </div>
+
+      <div class="modal-footer" style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-outline-success hidden" id="topperOpenDossierBtn">👁 Open Full Student Dossier</button>
+        <button type="button" class="btn btn-outline" onclick="closeTopperDetailsModal()">Close</button>
       </div>
     </div>
   </dialog>
@@ -2058,24 +2627,36 @@
               <p class="role-tile-desc">Full portal operator: colors, images, fonts, layout, toppers list, ASR officers &amp; mapped villages.</p>
               <span class="badge badge-purple" style="align-self:flex-start;">Full Site Operator</span>
             </div>
+
+            <!-- Parent Role Card -->
+            <div class="rbac-role-tile" id="tileParent">
+              <div class="role-tile-header">
+                <span class="role-tile-icon">👪</span>
+                <span class="role-tile-title" id="rbacParentTileTitle">Parent (Roll-Based)</span>
+              </div>
+              <p class="role-tile-desc">Observe child's attendance, subject marks &amp; performance, and message Faculty directly.</p>
+              <span class="badge badge-success" style="align-self:flex-start;">Parent Guardian View</span>
+            </div>
           </div>
           <p class="text-xs text-muted" style="margin-top: 10px;">Each login is isolated to its specific role/roll session. Click <b>Sign Out</b> to log in with a different role or Roll #.</p>
         </div>
 
         <!-- RBAC Permissions Matrix Table -->
-        <h4 style="font-size: 14px; font-weight: 800; color: var(--text-main); margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-          FORMAL RBAC PERMISSIONS MATRIX
-        </h4>
+        <div id="rbacMatrixSection">
+          <h4 style="font-size: 14px; font-weight: 800; color: var(--text-main); margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            FORMAL RBAC PERMISSIONS MATRIX
+          </h4>
 
-        <div class="table-responsive" style="border: 1px solid var(--border-light); border-radius: 12px; overflow: hidden;">
+          <div class="table-responsive" style="border: 1px solid var(--border-light); border-radius: 12px; overflow: hidden;">
           <table class="data-table rbac-matrix-table">
             <thead>
               <tr>
-                <th style="width: 35%;">System Capability / Action</th>
-                <th style="width: 22%; text-align: center;">👨‍🏫 Faculty / Teacher</th>
-                <th style="width: 22%; text-align: center;">🎓 Student (Roll-Based)</th>
-                <th style="width: 21%; text-align: center;">🏛️ ITDA Admin</th>
+                <th style="width: 30%;">System Capability / Action</th>
+                <th style="width: 17%; text-align: center;">👨‍🏫 Faculty</th>
+                <th style="width: 18%; text-align: center;">🎓 Student</th>
+                <th style="width: 17%; text-align: center;">👪 Parent</th>
+                <th style="width: 18%; text-align: center;">🏛️ ITDA Admin</th>
               </tr>
             </thead>
             <tbody>
@@ -2083,20 +2664,30 @@
                 <td><b>Mark Daily Attendance</b><br><span class="text-muted text-xs">Record Present, Absent, Late in Register</span></td>
                 <td style="text-align: center;"><span class="badge badge-success">✓ Authorized</span></td>
                 <td style="text-align: center;"><span class="badge badge-danger">✕ Restricted</span></td>
+                <td style="text-align: center;"><span class="badge badge-danger">✕ Restricted</span></td>
                 <td style="text-align: center;" id="rbacAdminAttendanceCell">
-                  <span class="badge badge-warning">⏳ Requires Teacher Approval</span>
-                  <div class="text-muted text-xs" style="margin-top:4px;">When teacher unavailable</div>
+                  <span class="badge badge-danger">✕ Restricted</span>
+                  <div class="text-muted text-xs" style="margin-top:4px;">On-campus Teacher Only</div>
                 </td>
               </tr>
               <tr>
-                <td><b>Enroll & Edit Students</b><br><span class="text-muted text-xs">Add new student, modify village, father name</span></td>
-                <td style="text-align: center;"><span class="badge badge-success">✓ Authorized</span></td>
+                <td><b>Enroll / Add &amp; Edit Students</b><br><span class="text-muted text-xs">Enroll new admission to class register; modify records</span></td>
+                <td style="text-align: center;"><span class="badge badge-success">✓ Add &amp; Edit</span></td>
                 <td style="text-align: center;"><span class="badge badge-danger">✕ Restricted</span></td>
-                <td style="text-align: center;"><span class="badge badge-success">✓ Authorized</span></td>
+                <td style="text-align: center;"><span class="badge badge-danger">✕ Restricted</span></td>
+                <td style="text-align: center;"><span class="badge badge-warning">Edit Only (No Add)</span></td>
+              </tr>
+              <tr>
+                <td><b>Refer Student to School / College</b><br><span class="text-muted text-xs">Refer student to any school or college anywhere</span></td>
+                <td style="text-align: center;"><span class="badge badge-subtle">✓ Admit Referred</span></td>
+                <td style="text-align: center;"><span class="badge badge-danger">✕ Restricted</span></td>
+                <td style="text-align: center;"><span class="badge badge-danger">✕ Restricted</span></td>
+                <td style="text-align: center;"><span class="badge badge-success">✓ Refer Anywhere</span></td>
               </tr>
               <tr>
                 <td><b>Delete Student Records</b><br><span class="text-muted text-xs">Remove student from institutional roster</span></td>
                 <td style="text-align: center;"><span class="badge badge-warning">⚠ With Confirmation</span></td>
+                <td style="text-align: center;"><span class="badge badge-danger">✕ Restricted</span></td>
                 <td style="text-align: center;"><span class="badge badge-danger">✕ Restricted</span></td>
                 <td style="text-align: center;"><span class="badge badge-success">✓ Full Authority</span></td>
               </tr>
@@ -2104,22 +2695,33 @@
                 <td><b>Approve / Reject Leaves</b><br><span class="text-muted text-xs">Review medical and duty leave applications</span></td>
                 <td style="text-align: center;"><span class="badge badge-success">✓ Authorized</span></td>
                 <td style="text-align: center;"><span class="badge badge-danger">✕ Restricted</span></td>
+                <td style="text-align: center;"><span class="badge badge-subtle">View Child Only</span></td>
                 <td style="text-align: center;"><span class="badge badge-success">✓ Authorized</span></td>
               </tr>
               <tr>
-                <td><b>View Personal Attendance</b><br><span class="text-muted text-xs">Access individual percentage and daily logs</span></td>
-                <td style="text-align: center;"><span class="badge badge-subtle">👀 View as Dossier</span></td>
-                <td style="text-align: center;"><span class="badge badge-success">✓ Primary View (Own Roll #)</span></td>
+                <td><b>View Attendance &amp; Marks</b><br><span class="text-muted text-xs">Access individual percentage, marks &amp; daily logs</span></td>
+                <td style="text-align: center;"><span class="badge badge-subtle">👀 All Dossiers</span></td>
+                <td style="text-align: center;"><span class="badge badge-success">✓ Own Roll # Only</span></td>
+                <td style="text-align: center;"><span class="badge badge-success">✓ Observe Child Only</span></td>
                 <td style="text-align: center;"><span class="badge badge-subtle">👀 Master Audit</span></td>
               </tr>
               <tr>
-                <td><b>Apply for Leave</b><br><span class="text-muted text-xs">Submit absence reason and date range</span></td>
-                <td style="text-align: center;"><span class="badge badge-subtle">N/A</span></td>
+                <td><b>Apply / Push Leave Letter</b><br><span class="text-muted text-xs">Submit absence reason and date range</span></td>
+                <td style="text-align: center;"><span class="badge badge-subtle">Read &amp; Decide</span></td>
                 <td style="text-align: center;"><span class="badge badge-success">✓ Authorized</span></td>
-                <td style="text-align: center;"><span class="badge badge-subtle">N/A</span></td>
+                <td style="text-align: center;"><span class="badge badge-subtle">View Child Only</span></td>
+                <td style="text-align: center;"><span class="badge badge-subtle">Read &amp; Decide</span></td>
+              </tr>
+              <tr>
+                <td><b>Parent ↔ Faculty Conversation</b><br><span class="text-muted text-xs">Send child performance notes, reply &amp; moderate</span></td>
+                <td style="text-align: center;"><span class="badge badge-success">✓ Read &amp; Reply</span></td>
+                <td style="text-align: center;"><span class="badge badge-danger">✕ Restricted</span></td>
+                <td style="text-align: center;"><span class="badge badge-success">✓ Send &amp; Read Own</span></td>
+                <td style="text-align: center;"><span class="badge badge-success">✓ View &amp; Delete</span></td>
               </tr>
               <tr>
                 <td><b>ASR Officers & 236 Villages</b><br><span class="text-muted text-xs">Public governance contact directory 2026</span></td>
+                <td style="text-align: center;"><span class="badge badge-success">✓ Open Access</span></td>
                 <td style="text-align: center;"><span class="badge badge-success">✓ Open Access</span></td>
                 <td style="text-align: center;"><span class="badge badge-success">✓ Open Access</span></td>
                 <td style="text-align: center;"><span class="badge badge-success">✓ Open Access</span></td>
@@ -2128,28 +2730,103 @@
                 <td><b>Export Official CSV Reports</b><br><span class="text-muted text-xs">Attendance register, officers, and villages</span></td>
                 <td style="text-align: center;"><span class="badge badge-success">✓ Full CSV Export</span></td>
                 <td style="text-align: center;"><span class="badge badge-subtle">Personal Slip Only</span></td>
+                <td style="text-align: center;"><span class="badge badge-danger">✕ Restricted</span></td>
                 <td style="text-align: center;"><span class="badge badge-success">✓ Full CSV Export</span></td>
               </tr>
               <tr>
                 <td><b>Manage Subjects &amp; Marks</b><br><span class="text-muted text-xs">Add/edit courses, enter student internal &amp; external marks</span></td>
                 <td style="text-align: center;"><span class="badge badge-success">✓ Authorized</span></td>
                 <td style="text-align: center;"><span class="badge badge-subtle">View Own Marks Only</span></td>
+                <td style="text-align: center;"><span class="badge badge-subtle">View Child Marks Only</span></td>
                 <td style="text-align: center;"><span class="badge badge-success">✓ Authorized</span></td>
               </tr>
               <tr>
                 <td><b>Website Control &amp; Toppers List</b><br><span class="text-muted text-xs">Operate site colors, images, fonts, layout &amp; highlight toppers</span></td>
                 <td style="text-align: center;"><span class="badge badge-danger">✕ ITDA Admin Only</span></td>
                 <td style="text-align: center;"><span class="badge badge-danger">✕ Restricted</span></td>
+                <td style="text-align: center;"><span class="badge badge-danger">✕ Restricted</span></td>
                 <td style="text-align: center;"><span class="badge badge-success">✓ Full Site Operator</span></td>
               </tr>
             </tbody>
           </table>
+          </div>
         </div>
       </div>
 
       <div class="modal-footer">
         <button type="button" class="btn btn-outline" onclick="closeRbacModal()">Close</button>
       </div>
+    </div>
+  </dialog>
+
+  <!-- ================= MODAL: ITDA REFER STUDENT TO SCHOOL / COLLEGE ================= -->
+  <dialog id="referralModal" class="app-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title">🏛️ Refer Student to Any School or College</h2>
+          <p class="card-subtitle">ITDA District Admin Official Admission / Transfer Referral</p>
+        </div>
+        <button type="button" class="modal-close-btn" onclick="closeReferralModal()">✕</button>
+      </div>
+
+      <form id="referralForm" onsubmit="handleSaveReferral(event)">
+        <div class="form-row">
+          <div class="form-group flex-2">
+            <label for="refStudentName">Student Full Name *</label>
+            <input type="text" id="refStudentName" class="form-input" required placeholder="e.g. K. SRAVANI">
+          </div>
+          <div class="form-group flex-1">
+            <label for="refGuardianName">Father / Guardian Name</label>
+            <input type="text" id="refGuardianName" class="form-input" placeholder="e.g. Mr. K. Raju">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group flex-1">
+            <label for="refParentPhone">Parent Contact Number</label>
+            <input type="tel" id="refParentPhone" class="form-input" placeholder="+91 94401 23456">
+          </div>
+          <div class="form-group flex-1">
+            <label for="refVillage">Home Village / Mandal</label>
+            <input type="text" id="refVillage" class="form-input" placeholder="e.g. Hukumpeta, ASR">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group flex-1">
+            <label for="refInstitutionType">Institution Type *</label>
+            <select id="refInstitutionType" class="form-select" required>
+              <option value="Residential School (APTWRS / Ashram)">Residential School (APTWRS / Ashram)</option>
+              <option value="Junior College (Intermediate)">Junior College (Intermediate)</option>
+              <option value="Polytechnic / ITI Institute">Polytechnic / ITI Institute</option>
+              <option value="Degree / B.Tech College">Degree / B.Tech College</option>
+              <option value="Other School / College (Anywhere)">Other School / College (Anywhere)</option>
+            </select>
+          </div>
+          <div class="form-group flex-1">
+            <label for="refCourseClass">Class / Course / Stream *</label>
+            <input type="text" id="refCourseClass" class="form-input" required placeholder="e.g. Class IX / Inter MPC / B.Tech CSE">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group flex-2">
+            <label for="refTargetInstitution">Target School / College Name &amp; Location (Anywhere) *</label>
+            <input type="text" id="refTargetInstitution" class="form-input" required placeholder="e.g. AU College of Engineering, Visakhapatnam">
+          </div>
+        </div>
+
+        <div class="form-group mb-3">
+          <label for="refReason">Referral Reason / Sponsorship Note</label>
+          <textarea id="refReason" class="form-input" rows="2" placeholder="e.g. ITDA Post-Matric Scholarship seat allotment / Hostel recommendation"></textarea>
+        </div>
+
+        <div class="modal-footer" style="display:flex; justify-content:flex-end; gap:10px;">
+          <button type="button" class="btn btn-outline" onclick="closeReferralModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">✓ Issue School / College Referral</button>
+        </div>
+      </form>
     </div>
   </dialog>
 

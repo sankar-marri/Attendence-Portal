@@ -173,10 +173,10 @@ h1, h2, h3, h4, h5, h6 {
 /* Role Selector Tabs */
 .role-selector {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
   background: var(--bg-subtle);
-  padding: 5px;
+  padding: 6px;
   border-radius: var(--radius-md);
   margin-bottom: 24px;
 }
@@ -3555,11 +3555,72 @@ body[data-theme-mode="dark"] .toppers-spotlight-card {
   gap: 12px;
   box-shadow: 0 4px 12px rgba(217, 119, 6, 0.08);
   position: relative;
-  transition: transform var(--transition-fast);
+  cursor: pointer;
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast), border-color var(--transition-fast);
 }
 
 .topper-badge-card:hover {
   transform: translateY(-2px);
+  border-color: #f59e0b;
+  box-shadow: 0 8px 18px rgba(217, 119, 6, 0.16);
+}
+
+.topper-badge-card:focus-visible {
+  outline: 2px solid #d97706;
+  outline-offset: 2px;
+}
+
+.topper-view-pill {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #b45309;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 999px;
+  padding: 2px 9px;
+}
+
+.topper-hero-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #fffbeb, #fef3c7);
+  border: 1.5px solid #fcd34d;
+  margin-bottom: 18px;
+}
+
+.topper-hero-metrics {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.topper-hero-stat {
+  background: #ffffff;
+  border: 1px solid #fde68a;
+  border-radius: 10px;
+  padding: 8px 14px;
+  text-align: center;
+  min-width: 96px;
+}
+
+.topper-hero-stat span {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #92400e;
+}
+
+.topper-hero-stat strong {
+  font-size: 20px;
+  color: #78350f;
 }
 
 .topper-rank-pill {
@@ -3760,4 +3821,353 @@ body[data-theme-mode="dark"] .toppers-spotlight-card {
   height: 220px;
   display: block;
   border: none;
+}
+
+/* Parent Role & Parent-Faculty-Admin Conversations */
+.parent-conv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.parent-conv-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-lg);
+  padding: 18px 20px;
+  box-shadow: var(--shadow-sm);
+}
+
+.chat-thread-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 420px;
+  overflow-y: auto;
+  padding: 12px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: 12px;
+  margin-bottom: 14px;
+}
+
+.chat-bubble {
+  padding: 10px 14px;
+  border-radius: 12px;
+  max-width: 85%;
+  font-size: 13px;
+  line-height: 1.45;
+  border: 1px solid var(--border-light);
+  background: white;
+  position: relative;
+}
+
+.chat-bubble.parent {
+  align-self: flex-start;
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+.chat-bubble.teacher {
+  align-self: flex-end;
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+}
+
+.chat-bubble.admin {
+  align-self: flex-end;
+  background: #f5f3ff;
+  border-color: #ddd6fe;
+}
+
+.chat-bubble-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.chat-snapshot-pill {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px dashed var(--border-subtle);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-body);
+}
+
+/* Parent Contact: 1x Tap Call, 2x Tap WhatsApp & Explicit Action Logos */
+.parent-contact-widget {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.parent-contact-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.parent-phone-tap-link {
+  font-weight: 700;
+  color: var(--text-main);
+  text-decoration: none;
+  padding: 2px 6px;
+  margin-left: -6px;
+  border-radius: 6px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.parent-phone-tap-link:hover {
+  background: #f0fdf4;
+  color: #15803d;
+  text-decoration: underline;
+}
+
+.parent-contact-logos {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.contact-logo-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  text-decoration: none;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease, filter 0.14s ease;
+  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.14);
+  flex-shrink: 0;
+}
+
+.contact-logo-btn:hover {
+  transform: translateY(-1px) scale(1.08);
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.2);
+}
+
+.contact-logo-btn.call-logo {
+  background: #2563eb;
+  color: #ffffff;
+  border: 1px solid #1d4ed8;
+}
+
+.contact-logo-btn.call-logo:hover {
+  background: #1d4ed8;
+  color: #ffffff;
+}
+
+.contact-logo-btn.wa-logo {
+  background: #25d366;
+  color: #ffffff;
+  border: 1px solid #1ebe5d;
+}
+
+.contact-logo-btn.wa-logo:hover {
+  background: #128c7e;
+  color: #ffffff;
+  border-color: #128c7e;
+}
+
+.parent-tap-hint {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: 0.01em;
+}
+
+.contact-add-btn {
+  padding: 2px 8px;
+  font-size: 11px;
+  margin-left: 6px;
+}
+
+.whatsapp-same-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-top: 5px;
+  cursor: pointer;
+}
+
+/* ========================================================
+   ITDA ADMIN: ALL WEBSITE CARD BACKGROUNDS & CARD LAYOUTS
+   ======================================================== */
+#page-teacher-dashboard {
+  display: flex;
+  flex-direction: column;
+}
+
+.admin-dash-studio-bar {
+  border: 1.5px solid var(--primary-border) !important;
+  order: -10;
+}
+
+.dash-studio-drawer {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-light);
+}
+
+.dash-studio-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.dash-studio-label {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-bottom: 5px;
+}
+
+.dash-section-order-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dash-order-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-light);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.dash-order-chip button {
+  border: none;
+  background: white;
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  color: var(--text-main);
+  border: 1px solid var(--border-light);
+}
+
+.dash-order-chip button:hover {
+  background: var(--primary);
+  color: #ffffff;
+  border-color: var(--primary);
+}
+
+/* Global All-Website Card Background Controls */
+.card,
+.kpi-card,
+.metric-card,
+.parent-conv-card,
+.officer-card,
+.sachi-card,
+.dir-update-card {
+  background-color: var(--card-bg-color, var(--bg-surface));
+  background-image: var(--card-bg-image, none);
+  background-size: cover;
+  background-position: center;
+  border-radius: var(--radius-lg);
+}
+
+body[data-card-style="glass"] .card,
+body[data-card-style="glass"] .kpi-card,
+body[data-card-style="glass"] .metric-card,
+body[data-card-style="glass"] .parent-conv-card,
+body[data-card-style="glass"] .officer-card,
+body[data-card-style="glass"] .sachi-card,
+body[data-card-style="glass"] .dir-update-card {
+  background-color: var(--card-glass-bg, rgba(255, 255, 255, 0.82));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+}
+
+body[data-card-style="soft-gradient"] .card,
+body[data-card-style="soft-gradient"] .kpi-card,
+body[data-card-style="soft-gradient"] .metric-card,
+body[data-card-style="soft-gradient"] .parent-conv-card,
+body[data-card-style="soft-gradient"] .officer-card,
+body[data-card-style="soft-gradient"] .sachi-card,
+body[data-card-style="soft-gradient"] .dir-update-card {
+  background-image: var(--card-bg-image, linear-gradient(135deg, var(--card-bg-color, #ffffff) 0%, var(--primary-light) 100%));
+}
+
+body[data-card-style="tinted"] .card,
+body[data-card-style="tinted"] .kpi-card,
+body[data-card-style="tinted"] .metric-card,
+body[data-card-style="tinted"] .parent-conv-card,
+body[data-card-style="tinted"] .officer-card,
+body[data-card-style="tinted"] .sachi-card,
+body[data-card-style="tinted"] .dir-update-card {
+  background-color: var(--primary-light);
+  border-color: var(--primary-border);
+}
+
+body[data-card-style="bordered"] .card,
+body[data-card-style="bordered"] .kpi-card,
+body[data-card-style="bordered"] .metric-card,
+body[data-card-style="bordered"] .parent-conv-card,
+body[data-card-style="bordered"] .officer-card,
+body[data-card-style="bordered"] .sachi-card,
+body[data-card-style="bordered"] .dir-update-card {
+  border: 2px solid var(--primary);
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.08);
+}
+
+/* Dashboard Card Grid Layouts Controlled by ITDA Admin */
+body[data-kpi-layout="2-col"] .kpi-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+body[data-kpi-layout="3-col"] .kpi-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+body[data-kpi-layout="1-col"] .kpi-grid {
+  grid-template-columns: 1fr;
+}
+
+body[data-analytics-layout="1-col"] .analytics-row {
+  grid-template-columns: 1fr;
+}
+body[data-analytics-layout="wide-left"] .analytics-row {
+  grid-template-columns: 2fr 1fr;
+}
+body[data-analytics-layout="reversed"] .analytics-row {
+  grid-template-columns: 1fr 1fr;
+}
+body[data-analytics-layout="reversed"] .analytics-row > :first-child {
+  order: 2;
+}
+body[data-analytics-layout="reversed"] .analytics-row > :last-child {
+  order: 1;
+}
+
+body[data-split-layout="1-col"] .dashboard-split-grid {
+  grid-template-columns: 1fr;
+}
+body[data-split-layout="reversed"] .dashboard-split-grid > :first-child {
+  order: 2;
+}
+body[data-split-layout="reversed"] .dashboard-split-grid > :last-child {
+  order: 1;
 }
