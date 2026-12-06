@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="style.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&family=Merriweather:wght@400;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Poppins:wght@400;500;600;700;800&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
 </head>
 <body>
 
@@ -61,12 +61,12 @@
           </div>
         </div>
 
-        <button type="submit" class="btn btn-primary btn-block">
+        <button type="submit" class="btn btn-primary btn-block" id="teacherLoginSubmitBtn">
           <span>Sign In as Faculty</span>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
         </button>
 
-        <div class="demo-account-hint">
+        <div class="demo-account-hint" id="teacherDemoHint">
           <span>Demo Credentials:</span>
           <code>teacher / teach123</code>
         </div>
@@ -114,9 +114,9 @@
       <!-- Direct Public Directory Access Button -->
       <div style="margin-top: 18px; text-align: center; border-top: 1px dashed var(--border-light); padding-top: 16px;">
         <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 10px;">Looking for ASR District Officers or Village Secretariats?</p>
-        <button type="button" class="btn btn-outline-success btn-block" onclick="openPublicDirectory()" style="display: flex; align-items: center; justify-content: center; gap: 8px;">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-          <span>Browse ASR Officers & Village Directory 2026 (Public Access)</span>
+        <button type="button" class="btn btn-outline-success btn-block" onclick="openPublicDirectory()" style="display: flex; align-items: center; justify-content: center; gap: 8px; white-space: normal; line-height: 1.35; text-align: center; padding: 10px 14px;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          <span>Browse ASR Officers &amp; Village Directory 2026 (Public Access)</span>
         </button>
       </div>
     </div>
@@ -164,6 +164,14 @@
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
           Analytics & Shortage
         </button>
+        <button class="nav-item" data-page="manage-academics" onclick="navigateTo('manage-academics')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/></svg>
+          Subjects & Marks
+        </button>
+        <button class="nav-item hidden" id="navItdaControlBtn" data-page="itda-control" onclick="navigateTo('itda-control')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          Site Studio & Toppers
+        </button>
         <button class="nav-item" data-page="asr-directory" onclick="navigateTo('asr-directory')">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
           ASR Officers (2026)
@@ -183,7 +191,7 @@
         </button>
         <button class="nav-item" data-page="student-subjects" onclick="navigateTo('student-subjects')">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"/><path d="M6 6h10"/><path d="M6 10h10"/></svg>
-          Subject Breakdown
+          Subjects & Marks
         </button>
         <button class="nav-item" data-page="student-calendar" onclick="navigateTo('student-calendar')">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>
@@ -191,7 +199,7 @@
         </button>
         <button class="nav-item" data-page="student-leaves" onclick="navigateTo('student-leaves')">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 22H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8l6 6v12a2 2 0 0 1-2 2Z"/><path d="M8 13h8"/></svg>
-          Apply for Leave
+          Push Leave Letter
         </button>
         <button class="nav-item" data-page="student-profile" onclick="navigateTo('student-profile')">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 1 0-16 0"/></svg>
@@ -199,7 +207,7 @@
         </button>
         <button class="nav-item" data-page="teacher-students" onclick="navigateTo('teacher-students')">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          <span>Class Students List (46)</span>
+          <span>Classmates List (Names)</span>
         </button>
         <button class="nav-item" data-page="asr-directory" onclick="navigateTo('asr-directory')">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
@@ -254,23 +262,23 @@
 
         <!-- Center ITDA Brand Emblem -->
         <div class="topbar-center-brand" onclick="openItdaInfoModal()" style="cursor: pointer;" title="Integrated Tribal Development Agency • Paderu, Alluri Sitharama Raju District">
-          <img src="itda_emblem.png" alt="ITDA Emblem" class="topbar-center-logo">
+          <img src="itda_emblem.png" alt="ITDA Emblem" class="topbar-center-logo" id="topbarBrandLogo">
           <div class="topbar-center-titles">
-            <span class="topbar-center-main">ITDA Paderu</span>
-            <span class="topbar-center-sub">ASR District • 2026</span>
+            <span class="topbar-center-main" id="topbarBrandTitle">ITDA Paderu</span>
+            <span class="topbar-center-sub" id="topbarBrandSub">ASR District • 2026</span>
           </div>
         </div>
 
         <div class="topbar-right">
-          <!-- Unified Portal Mode Switcher -->
+          <!-- Active Authenticated Role Session Pill -->
           <div class="topbar-mode-switcher" id="topbarModeSwitcher">
-            <button type="button" class="mode-switch-btn active" id="modeFaculty" onclick="switchPortalMode('teacher')" title="Switch to Faculty / Teacher Attendance Mode">
+            <button type="button" class="mode-switch-btn active" id="modeFaculty" onclick="switchPortalMode('teacher')" title="Authenticated Faculty / Teacher Session">
               <span>👨‍🏫 Faculty</span>
             </button>
-            <button type="button" class="mode-switch-btn" id="modeStudent" onclick="switchPortalMode('student')" title="Switch to Student Roll-Based Access Hub">
-              <span>🎓 Student (Roll #)</span>
+            <button type="button" class="mode-switch-btn" id="modeStudent" onclick="switchPortalMode('student')" title="Authenticated Student Session">
+              <span id="modeStudentLabel">🎓 Student (Roll #)</span>
             </button>
-            <button type="button" class="mode-switch-btn" id="modeAdmin" onclick="switchPortalMode('admin')" title="Switch to ITDA District Administration Mode">
+            <button type="button" class="mode-switch-btn" id="modeAdmin" onclick="switchPortalMode('admin')" title="Authenticated ITDA District Admin Session">
               <span>🏛️ ITDA Admin</span>
             </button>
           </div>
@@ -330,19 +338,33 @@
         <section id="page-teacher-dashboard" class="content-view">
 
           <!-- PADERU ITDA LEADERSHIP & INSTITUTIONAL NOTICE BANNER -->
-          <div class="itda-banner-card mb-4">
+          <div class="itda-banner-card mb-4" id="itdaBannerCard">
             <div class="itda-banner-left">
               <div class="itda-banner-badge">GOVERNMENT OF ANDHRA PRADESH • TRIBAL WELFARE DEPARTMENT</div>
-              <h2>Integrated Tribal Development Agency (ITDA) — Paderu</h2>
-              <p>Alluri Sitharama Raju (ASR) District • Serving ~7.5 Lakh tribal population across 11 scheduled agency mandals.</p>
+              <h2 id="itdaBannerHeadline">Integrated Tribal Development Agency (ITDA) — Paderu</h2>
+              <p id="itdaBannerSub">Alluri Sitharama Raju (ASR) District • Serving ~7.5 Lakh tribal population across 11 scheduled agency mandals.</p>
               <div class="itda-news-ticker">
                 <span class="news-tag">LEADERSHIP REPORT</span>
-                <span class="news-text">"AP's Largest Populated Paderu ITDA Facing Leadership Vacuum" — Deccan Chronicle</span>
+                <span class="news-text" id="itdaBannerTickerText">"AP's Largest Populated Paderu ITDA Facing Leadership Vacuum" — Deccan Chronicle</span>
                 <button type="button" class="btn btn-sm btn-outline-white" onclick="openItdaInfoModal()">View Full Brief & Link →</button>
               </div>
             </div>
             <div class="itda-banner-right" onclick="openItdaInfoModal()" title="Click to view full Paderu ITDA institutional profile">
-              <img src="itda_logo.jpg" alt="Paderu ITDA AP Govt Seal" class="itda-banner-preview">
+              <img src="itda_logo.jpg" alt="Paderu ITDA AP Govt Seal" class="itda-banner-preview" id="itdaBannerSealImg">
+            </div>
+          </div>
+
+          <!-- Highlighted Academic Toppers Spotlight (Controlled by ITDA Admin) -->
+          <div class="card toppers-spotlight-card mb-4" id="teacherToppersSpotlight">
+            <div class="card-head" style="margin-bottom: 12px;">
+              <div>
+                <h3 class="card-title">🏆 ITDA Highlighted Toppers & Merit List</h3>
+                <p class="card-subtitle">Top performing students recognized by ITDA Paderu Administration</p>
+              </div>
+              <button type="button" class="btn btn-sm btn-outline hidden" id="teacherToppersManageBtn" onclick="navigateTo('itda-control')">Manage Toppers →</button>
+            </div>
+            <div class="toppers-grid" id="teacherToppersGrid">
+              <!-- Populated dynamically via JS -->
             </div>
           </div>
 
@@ -536,6 +558,9 @@
 
         <!-- ================= PAGE 2: TAKE ATTENDANCE (REGISTER) ================= -->
         <section id="page-teacher-register" class="content-view hidden">
+          <div class="card mb-4 hidden" id="attendanceDelegationBanner" style="padding: 14px 18px;">
+            <!-- Dynamically populated for Faculty approval / ITDA Admin status -->
+          </div>
           <div class="card mb-4">
             <div class="filter-toolbar">
               <div class="filter-group">
@@ -643,7 +668,7 @@
                 </select>
               </div>
 
-              <div class="filter-group">
+              <div class="filter-group" id="directoryAddStudentBtn">
                 <label>&nbsp;</label>
                 <button class="btn btn-primary" onclick="openAdmissionModal()">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
@@ -657,7 +682,7 @@
           <div class="card">
             <div class="table-responsive">
               <table class="data-table">
-                <thead>
+                <thead id="directoryTableThead">
                   <tr>
                     <th>ROLL</th>
                     <th>STUDENT NAME</th>
@@ -675,7 +700,7 @@
             </div>
             <div class="table-footer-bar">
               <span id="directoryCountLabel" class="text-muted text-sm">Showing 0 students</span>
-              <button class="btn btn-sm btn-outline" onclick="exportFullCSV()">Export All CSV</button>
+              <button class="btn btn-sm btn-outline" id="directoryExportCsvBtn" onclick="exportFullCSV()">Export All CSV</button>
             </div>
           </div>
         </section>
@@ -875,32 +900,44 @@
             </div>
           </div>
 
-          <!-- Enrolled Classmates Attendance Roster (All 46 Students) on Student Portal -->
+          <!-- Highlighted Academic Toppers Spotlight (Controlled by ITDA Admin) -->
+          <div class="card toppers-spotlight-card mb-4" id="studentToppersSpotlight">
+            <div class="card-head" style="margin-bottom: 12px;">
+              <div>
+                <h3 class="card-title">🏆 ITDA Highlighted Toppers & Merit Spotlight</h3>
+                <p class="card-subtitle">Top performing batch students honored by ITDA Paderu</p>
+              </div>
+              <span class="badge badge-warning">Merit List 2026</span>
+            </div>
+            <div class="toppers-grid" id="studentToppersGrid">
+              <!-- Populated dynamically via JS -->
+            </div>
+          </div>
+
+          <!-- Enrolled Classmates Names Roster (Privacy-Protected on Student Portal) -->
           <div class="card mt-4 mb-4">
             <div class="card-head">
               <div>
-                <h3 class="card-title">Enrolled Students Attendance Roster (All 46 Students)</h3>
-                <p class="card-subtitle">Complete batchmates list, agency villages, today's attendance status, and attendance percentages</p>
+                <h3 class="card-title" id="studentClassmatesCardTitle">My Classmates (Names Only • Privacy Protected)</h3>
+                <p class="card-subtitle" id="studentClassmatesCardSubtitle">Other students' personal records, marks, and attendance are hidden — only your own details are shown</p>
               </div>
               <div>
-                <button type="button" class="btn btn-sm btn-outline-success" onclick="navigateTo('teacher-students')">Full Students Directory (46) →</button>
+                <button type="button" class="btn btn-sm btn-outline-success" id="studentClassmatesFullBtn" onclick="navigateTo('teacher-students')">Classmates List →</button>
               </div>
             </div>
             <div class="table-container">
               <table class="data-table">
-                <thead>
+                <thead id="studentClassmatesThead">
                   <tr>
                     <th>Roll #</th>
-                    <th>Student Name</th>
-                    <th>Father's Name & Agency Village</th>
+                    <th>Classmate Name</th>
                     <th>Class / Branch</th>
-                    <th>Overall %</th>
-                    <th>Today Status</th>
-                    <th style="text-align:center;">Action</th>
+                    <th>Section</th>
+                    <th style="text-align:center;">Status / Action</th>
                   </tr>
                 </thead>
                 <tbody id="studentClassmatesTableBody">
-                  <!-- Populated dynamically via JS with all 46 students -->
+                  <!-- Populated dynamically via JS -->
                 </tbody>
               </table>
             </div>
@@ -918,15 +955,15 @@
           </div>
         </section>
 
-        <!-- ================= PAGE 7: STUDENT SUBJECT-WISE BREAKDOWN ================= -->
+        <!-- ================= PAGE 7: STUDENT SUBJECT-WISE BREAKDOWN & MARKS ================= -->
         <section id="page-student-subjects" class="content-view hidden">
           <div class="card mb-4">
             <div class="card-head">
               <div>
-                <h3 class="card-title">Subject-Wise Attendance</h3>
-                <p class="card-subtitle">Course attendance percentages & classes required for 75% criteria</p>
+                <h3 class="card-title">Subject-Wise Attendance &amp; Academic Marks</h3>
+                <p class="card-subtitle">Your personal course attendance percentages, internal/external marks &amp; grades</p>
               </div>
-              <span class="badge badge-subtle">Semester V • Curriculum 2026</span>
+              <span class="badge badge-subtle" id="studentMarksSummaryBar">Semester V • Curriculum 2026</span>
             </div>
           </div>
 
@@ -965,18 +1002,33 @@
             <!-- Leave Application Form -->
             <div class="card">
               <div class="card-head">
-                <h3 class="card-title">Apply for Leave / Absence Excuse</h3>
-                <p class="card-subtitle">Submit application to your faculty mentor</p>
+                <h3 class="card-title">Push Leave Letter to Faculty / Admin</h3>
+                <p class="card-subtitle">Compose &amp; submit an official leave letter (Read-only once pushed)</p>
               </div>
               <form id="applyLeaveForm" onsubmit="handleApplyLeave(event)">
+                <div class="form-row mb-3">
+                  <div class="form-group flex-1">
+                    <label for="leaveRecipientSelect">To (Recipient) *</label>
+                    <select id="leaveRecipientSelect" class="form-select" required>
+                      <option value="Class Faculty / APO (Education)">Class Faculty / APO (Education)</option>
+                      <option value="Project Officer (ITDA Admin)">Project Officer (ITDA Admin)</option>
+                      <option value="Hostel Warden / Mentor">Hostel Warden / Mentor</option>
+                    </select>
+                  </div>
+                  <div class="form-group flex-1">
+                    <label for="leaveTypeSelect">Leave Category *</label>
+                    <select id="leaveTypeSelect" class="form-select" required>
+                      <option value="Medical / Health">Medical / Sick Leave</option>
+                      <option value="Family / Personal">Family Event / Personal</option>
+                      <option value="Academic Event / Sports">On-Duty (Hackathon / Sports / Event)</option>
+                      <option value="Emergency">Emergency</option>
+                    </select>
+                  </div>
+                </div>
+
                 <div class="form-group mb-3">
-                  <label for="leaveTypeSelect">Leave Category *</label>
-                  <select id="leaveTypeSelect" class="form-select" required>
-                    <option value="Medical / Health">Medical / Sick Leave</option>
-                    <option value="Family / Personal">Family Event / Personal</option>
-                    <option value="Academic Event / Sports">On-Duty (Hackathon / Sports / Event)</option>
-                    <option value="Emergency">Emergency</option>
-                  </select>
+                  <label for="leaveSubjectInput">Leave Letter Subject *</label>
+                  <input type="text" id="leaveSubjectInput" class="form-input" placeholder="e.g. Request for 2 days Medical Leave" required>
                 </div>
 
                 <div class="form-row mb-3">
@@ -990,15 +1042,22 @@
                   </div>
                 </div>
 
-                <div class="form-group mb-4">
-                  <label for="leaveReasonInput">Reason & Supporting Details *</label>
-                  <textarea id="leaveReasonInput" rows="3" class="form-textarea" placeholder="Describe the reason for leave clearly..." required></textarea>
+                <div class="form-group mb-3">
+                  <label for="leaveReasonInput">Letter Body / Reason &amp; Supporting Details *</label>
+                  <textarea id="leaveReasonInput" rows="3" class="form-textarea" placeholder="Respected Sir/Madam, kindly grant me leave because..." required></textarea>
                 </div>
 
-                <button type="submit" class="btn btn-primary btn-block">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
-                  <span>Submit Leave Application</span>
-                </button>
+                <div id="leaveLetterPreviewBox" class="leave-letter-preview-box hidden"></div>
+
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-outline" onclick="previewLeaveLetter()">
+                    <span>👁 Preview Leave Letter</span>
+                  </button>
+                  <button type="submit" class="btn btn-primary" style="flex:1;">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+                    <span>Push Leave Letter</span>
+                  </button>
+                </div>
               </form>
             </div>
 
@@ -1075,6 +1134,24 @@
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
                 <span>Grama Sachivalayams & Mapped Villages (<span id="dirTotalSachiCount">39</span> Secretariats • <span id="dirTotalVillagesCount">236</span> Villages)</span>
               </button>
+              <button type="button" class="view-mode-pill" id="btnViewUpdates" onclick="switchDirectoryView('updates')">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m22 8-6 4 6 4V8Z"/><rect width="14" height="12" x="2" y="6" rx="2" ry="2"/></svg>
+                <span>Official Updates &amp; Media (<span id="dirTotalUpdatesCount">0</span>)</span>
+              </button>
+            </div>
+
+            <!-- ITDA Admin Full Directory Operator Bar (Admin Only) -->
+            <div class="itda-dir-admin-bar hidden" id="itdaDirAdminControls">
+              <div class="itda-dir-admin-label">
+                <span class="badge badge-purple">🏛️ ITDA Admin Directory Operator</span>
+                <span class="text-xs text-muted">Full edit access: Add/update officers, villages &amp; post Video / Image / Link updates</span>
+              </div>
+              <div class="itda-dir-admin-actions">
+                <button type="button" class="btn btn-sm btn-primary" onclick="openOfficerModal()">+ Add New Officer</button>
+                <button type="button" class="btn btn-sm btn-outline-success" onclick="openSachivalayamModal()">+ Add Sachivalayam / Villages</button>
+                <button type="button" class="btn btn-sm btn-outline-purple" onclick="openDirUpdateModal()">+ Post Update (Video / Image / Link)</button>
+                <button type="button" class="btn btn-sm btn-ghost-danger" onclick="resetDirectoryDataToDefaults()" title="Restore original 2026 officers and villages dataset">↺ Reset Directory</button>
+              </div>
             </div>
 
             <!-- Hierarchy Level Filter Tabs (for Officers Directory) -->
@@ -1139,6 +1216,7 @@
               <span class="badge badge-subtle">Showing Officers: <b id="dirVisibleCount">0</b></span>
               <span class="badge badge-subtle">Secretariats: <b id="dirVisibleSachiCount">0</b></span>
               <span class="badge badge-success">Mapped Villages: <b id="dirVisibleVillagesCount">0</b></span>
+              <span class="badge badge-purple">Updates &amp; Media: <b id="dirVisibleUpdatesCount">0</b></span>
               <span class="badge badge-subtle">11 Agency Mandals Covered</span>
               <span class="badge badge-subtle">HQ: Paderu, ASR District</span>
             </div>
@@ -1152,6 +1230,329 @@
           <!-- Grama Sachivalayams & Mapped Villages Cards Grid -->
           <div class="sachivalayam-cards-grid hidden" id="asrSachivalayamDirectoryGrid">
             <!-- Dynamically populated via JS -->
+          </div>
+
+          <!-- Official Directory Media Updates (Video, Image, Link, Notice) -->
+          <div class="dir-updates-grid hidden" id="asrUpdatesDirectoryGrid">
+            <!-- Dynamically populated via JS -->
+          </div>
+        </section>
+
+        <!-- ================= PAGE 12: MANAGE SUBJECTS & MARKS (FACULTY / ADMIN) ================= -->
+        <section id="page-manage-academics" class="content-view hidden">
+          <!-- Subjects Management Card -->
+          <div class="card mb-4">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">Manage Academic Subjects &amp; Curriculum</h3>
+                <p class="card-subtitle">Add, update, or remove courses dynamically across Faculty, Admin &amp; Student views</p>
+              </div>
+              <span class="badge badge-subtle" id="subjectsCountBadge">0 Subjects</span>
+            </div>
+
+            <form id="subjectManageForm" class="filter-toolbar" onsubmit="handleAddOrUpdateSubject(event)" style="margin-bottom: 16px;">
+              <input type="hidden" id="subjectEditCode">
+              <div class="filter-group">
+                <label for="subjectCodeInput">Subject Code *</label>
+                <input type="text" id="subjectCodeInput" class="form-input" placeholder="e.g. CS-307" required>
+              </div>
+              <div class="filter-group flex-1">
+                <label for="subjectTitleInput">Subject Name *</label>
+                <input type="text" id="subjectTitleInput" class="form-input" placeholder="e.g. Artificial Intelligence & ML" required>
+              </div>
+              <div class="filter-group flex-1">
+                <label for="subjectFacultyInput">Assigned Faculty *</label>
+                <input type="text" id="subjectFacultyInput" class="form-input" placeholder="e.g. Prof. R. V. Sharma" required>
+              </div>
+              <div class="filter-group">
+                <label for="subjectMaxMarksInput">Max Marks</label>
+                <input type="number" id="subjectMaxMarksInput" class="form-input" value="100" min="20" max="200" style="width:95px;" required>
+              </div>
+              <div class="filter-group" style="display:flex; flex-direction:column; justify-content:flex-end;">
+                <label>&nbsp;</label>
+                <div style="display:flex; gap:6px;">
+                  <button type="submit" class="btn btn-primary" id="subjectSaveBtn">+ Add Subject</button>
+                  <button type="button" class="btn btn-outline hidden" id="subjectCancelEditBtn" onclick="resetSubjectForm()">Cancel</button>
+                </div>
+              </div>
+            </form>
+
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>CODE</th>
+                    <th>SUBJECT NAME</th>
+                    <th>FACULTY</th>
+                    <th>MAX MARKS</th>
+                    <th style="text-align:center;">ACTIONS</th>
+                  </tr>
+                </thead>
+                <tbody id="subjectsManageTbody">
+                  <!-- Populated dynamically -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Marks & Grades Entry Matrix -->
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">Manage Student Marks &amp; Grades</h3>
+                <p class="card-subtitle">Update Internal (Max 30) &amp; External (Max 70) marks for each student per subject</p>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-sm btn-outline-success" onclick="exportMarksCSV()">↓ Export Marks CSV</button>
+              </div>
+            </div>
+
+            <div class="filter-toolbar" style="margin-bottom: 14px;">
+              <div class="filter-group flex-1">
+                <label for="marksSubjectSelect">Select Subject to Enter Marks:</label>
+                <select id="marksSubjectSelect" class="form-select" onchange="renderMarksEntryTable()">
+                  <!-- Populated dynamically -->
+                </select>
+              </div>
+              <div class="filter-group flex-1">
+                <label for="marksSearchInput">Search Student:</label>
+                <input type="search" id="marksSearchInput" class="form-input" placeholder="Search roll # or name..." oninput="renderMarksEntryTable()">
+              </div>
+            </div>
+
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>ROLL #</th>
+                    <th>STUDENT NAME</th>
+                    <th style="text-align:center;">INTERNAL (30)</th>
+                    <th style="text-align:center;">EXTERNAL (70)</th>
+                    <th style="text-align:center;">TOTAL / MAX</th>
+                    <th style="text-align:center;">GRADE</th>
+                    <th style="text-align:center;">SAVE</th>
+                  </tr>
+                </thead>
+                <tbody id="marksEntryTbody">
+                  <!-- Populated dynamically -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= PAGE 13: ITDA ADMIN SITE STUDIO & TOPPERS CONTROL ================= -->
+        <section id="page-itda-control" class="content-view hidden">
+          <div class="card mb-4">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">🏛️ ITDA Admin Website Control Studio &amp; Toppers Manager</h3>
+                <p class="card-subtitle">Operate full portal appearance: colors, background images, fonts, website layout, branding &amp; highlighted toppers list</p>
+              </div>
+              <button type="button" class="btn btn-outline-danger btn-sm" onclick="resetSiteConfigDefaults()">↺ Reset Defaults</button>
+            </div>
+          </div>
+
+          <div class="studio-grid mb-4">
+            <!-- 1. Colors & Theme -->
+            <div class="card">
+              <h3 class="card-title mb-3">1. Website Colors &amp; Surface Theme</h3>
+              <div class="form-row mb-3">
+                <div class="form-group flex-1">
+                  <label for="cfgPrimaryColor">Brand Accent Color</label>
+                  <input type="color" id="cfgPrimaryColor" class="form-input" style="height:40px; padding:4px;" onchange="updateSiteConfigField('primaryColor', this.value)">
+                </div>
+                <div class="form-group flex-1">
+                  <label for="cfgBgColor">Background Color</label>
+                  <input type="color" id="cfgBgColor" class="form-input" style="height:40px; padding:4px;" onchange="updateSiteConfigField('bgColor', this.value)">
+                </div>
+              </div>
+
+              <label class="text-xs" style="font-weight:700; color:var(--text-muted);">Quick Accent Presets:</label>
+              <div class="color-swatch-row mb-3">
+                <button type="button" class="swatch-btn" style="background:#4f46e5;" title="Indigo" onclick="updateSiteConfigField('primaryColor', '#4f46e5')"></button>
+                <button type="button" class="swatch-btn" style="background:#059669;" title="ITDA Emerald" onclick="updateSiteConfigField('primaryColor', '#059669')"></button>
+                <button type="button" class="swatch-btn" style="background:#0d9488;" title="Teal" onclick="updateSiteConfigField('primaryColor', '#0d9488')"></button>
+                <button type="button" class="swatch-btn" style="background:#dc2626;" title="Crimson" onclick="updateSiteConfigField('primaryColor', '#dc2626')"></button>
+                <button type="button" class="swatch-btn" style="background:#d97706;" title="Amber Gold" onclick="updateSiteConfigField('primaryColor', '#d97706')"></button>
+                <button type="button" class="swatch-btn" style="background:#7c3aed;" title="Royal Purple" onclick="updateSiteConfigField('primaryColor', '#7c3aed')"></button>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group flex-1">
+                  <label for="cfgThemeMode">Surface Mode</label>
+                  <select id="cfgThemeMode" class="form-select" onchange="updateSiteConfigField('themeMode', this.value)">
+                    <option value="light">Light Clean Surface</option>
+                    <option value="dark">Dark Slate Mode</option>
+                  </select>
+                </div>
+                <div class="form-group flex-1">
+                  <label for="cfgSidebarTheme">Sidebar Color Style</label>
+                  <select id="cfgSidebarTheme" class="form-select" onchange="updateSiteConfigField('sidebarTheme', this.value)">
+                    <option value="light">Light White Sidebar</option>
+                    <option value="emerald">ITDA Emerald Govt Sidebar</option>
+                    <option value="dark">Dark Executive Sidebar</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <!-- 2. Fonts & Website Layout -->
+            <div class="card">
+              <h3 class="card-title mb-3">2. Typography &amp; Website Layout</h3>
+              <div class="form-row mb-3">
+                <div class="form-group flex-1">
+                  <label for="cfgFontFamily">Portal Font Family</label>
+                  <select id="cfgFontFamily" class="form-select" onchange="updateSiteConfigField('fontFamily', this.value)">
+                    <option value="'Plus Jakarta Sans', sans-serif">Plus Jakarta Sans (Default)</option>
+                    <option value="'Inter', sans-serif">Inter (Modern UI)</option>
+                    <option value="'Poppins', sans-serif">Poppins (Geometric)</option>
+                    <option value="'Roboto', sans-serif">Roboto (Classic Govt)</option>
+                    <option value="'Merriweather', serif">Merriweather (Academic Serif)</option>
+                    <option value="'JetBrains Mono', monospace">JetBrains Mono (Technical)</option>
+                  </select>
+                </div>
+                <div class="form-group flex-1">
+                  <label for="cfgFontSize">Base Font Size</label>
+                  <select id="cfgFontSize" class="form-select" onchange="updateSiteConfigField('fontSize', this.value)">
+                    <option value="13px">Compact (13px)</option>
+                    <option value="14px">Standard (14px)</option>
+                    <option value="15.5px">Comfortable (15.5px)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-row mb-3">
+                <div class="form-group flex-1">
+                  <label for="cfgSidebarPos">Sidebar Layout Position</label>
+                  <select id="cfgSidebarPos" class="form-select" onchange="updateSiteConfigField('sidebarPos', this.value)">
+                    <option value="left">Left Sidebar (Standard)</option>
+                    <option value="right">Right Sidebar</option>
+                    <option value="compact">Compact Narrow Left Rail</option>
+                  </select>
+                </div>
+                <div class="form-group flex-1">
+                  <label for="cfgLayoutDensity">Content Layout Spacing</label>
+                  <select id="cfgLayoutDensity" class="form-select" onchange="updateSiteConfigField('layoutDensity', this.value)">
+                    <option value="standard">Standard Balanced</option>
+                    <option value="compact">Compact High-Density</option>
+                    <option value="wide">Wide Full-Screen</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="cfgCardRadius">Card Corner Style</label>
+                <select id="cfgCardRadius" class="form-select" onchange="updateSiteConfigField('cardRadius', this.value)">
+                  <option value="16px">Modern Rounded (16px)</option>
+                  <option value="6px">Sharp Enterprise (6px)</option>
+                  <option value="24px">Soft Pill Cards (24px)</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- 3. Background Images & Institutional Branding -->
+            <div class="card">
+              <h3 class="card-title mb-3">3. Images &amp; Institutional Branding</h3>
+              <div class="form-group mb-3">
+                <label>Portal Background Image</label>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-sm btn-outline" onclick="document.getElementById('cfgBgImageInput').click()">🖼️ Upload Background Image</button>
+                  <button type="button" class="btn btn-sm btn-ghost-danger" onclick="clearSiteBgImage()">✕ Clear Background</button>
+                </div>
+                <input type="file" id="cfgBgImageInput" class="hidden" accept="image/*" onchange="handleSiteImageUpload(this, 'bgImage')">
+              </div>
+
+              <div class="form-group mb-3">
+                <label>Custom Portal Emblem / Banner Image</label>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-sm btn-outline" onclick="document.getElementById('cfgLogoImageInput').click()">🏛️ Change Header Logo</button>
+                  <button type="button" class="btn btn-sm btn-outline" onclick="document.getElementById('cfgBannerImageInput').click()">🖼️ Change Banner Image</button>
+                </div>
+                <input type="file" id="cfgLogoImageInput" class="hidden" accept="image/*" onchange="handleSiteImageUpload(this, 'logoImage')">
+                <input type="file" id="cfgBannerImageInput" class="hidden" accept="image/*" onchange="handleSiteImageUpload(this, 'bannerImage')">
+              </div>
+
+              <div class="form-row mb-2">
+                <div class="form-group flex-1">
+                  <label for="cfgBrandTitle">Portal Brand Title</label>
+                  <input type="text" id="cfgBrandTitle" class="form-input" onchange="updateSiteConfigField('brandTitle', this.value)">
+                </div>
+                <div class="form-group flex-1">
+                  <label for="cfgBrandSub">Portal Subtitle</label>
+                  <input type="text" id="cfgBrandSub" class="form-input" onchange="updateSiteConfigField('brandSub', this.value)">
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="cfgTickerText">Dashboard Notice Ticker Text</label>
+                <input type="text" id="cfgTickerText" class="form-input" onchange="updateSiteConfigField('tickerText', this.value)">
+              </div>
+            </div>
+
+            <!-- 4. Visibility Toggles -->
+            <div class="card">
+              <h3 class="card-title mb-3">4. Website Section Controls</h3>
+              <div style="display:flex; flex-direction:column; gap:12px;">
+                <label style="display:flex; align-items:center; justify-content:space-between; padding:10px 12px; background:var(--bg-subtle); border-radius:8px; cursor:pointer;">
+                  <span><b>Show ITDA Leadership Banner</b><br><span class="text-xs text-muted">Toggle top institutional banner on Dashboard</span></span>
+                  <input type="checkbox" id="cfgShowBanner" checked onchange="updateSiteConfigField('showBanner', this.checked)">
+                </label>
+                <label style="display:flex; align-items:center; justify-content:space-between; padding:10px 12px; background:var(--bg-subtle); border-radius:8px; cursor:pointer;">
+                  <span><b>Show Highlighted Toppers Spotlight</b><br><span class="text-xs text-muted">Highlight top students on Faculty &amp; Student dashboards</span></span>
+                  <input type="checkbox" id="cfgShowToppers" checked onchange="updateSiteConfigField('showToppers', this.checked)">
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- 5. Toppers List Manager -->
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">🏆 Highlighted Toppers List Manager</h3>
+                <p class="card-subtitle">Add top students to highlight on the portal dashboards</p>
+              </div>
+              <button type="button" class="btn btn-sm btn-outline-success" onclick="autoPickTopScorers()">✨ Auto-Highlight Top 3 Scorers</button>
+            </div>
+
+            <form id="topperAddForm" class="filter-toolbar" onsubmit="handleAddTopper(event)" style="margin-bottom: 16px;">
+              <div class="filter-group flex-1">
+                <label for="topperStudentSelect">Select Student *</label>
+                <select id="topperStudentSelect" class="form-select" required>
+                  <!-- Populated dynamically -->
+                </select>
+              </div>
+              <div class="filter-group">
+                <label for="topperRankInput">Rank / Title *</label>
+                <input type="text" id="topperRankInput" class="form-input" placeholder="e.g. 🥇 1st Rank" value="🥇 1st Rank" required>
+              </div>
+              <div class="filter-group flex-1">
+                <label for="topperAchievementInput">Highlight Score / Note *</label>
+                <input type="text" id="topperAchievementInput" class="form-input" placeholder="e.g. 96% Marks • Merit Topper" required>
+              </div>
+              <div class="filter-group" style="display:flex; flex-direction:column; justify-content:flex-end;">
+                <label>&nbsp;</label>
+                <button type="submit" class="btn btn-primary">+ Highlight Topper</button>
+              </div>
+            </form>
+
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>RANK BADGE</th>
+                    <th>STUDENT</th>
+                    <th>HIGHLIGHT NOTE</th>
+                    <th style="text-align:center;">FEATURED</th>
+                    <th style="text-align:center;">ACTIONS</th>
+                  </tr>
+                </thead>
+                <tbody id="toppersManageTbody">
+                  <!-- Populated dynamically -->
+                </tbody>
+              </table>
+            </div>
           </div>
         </section>
 
@@ -1276,6 +1677,52 @@
           </div>
         </div>
 
+        <!-- Student Image & Document Upload -->
+        <div class="modal-section-title">
+          <span>5. Student Photo &amp; Document (Optional)</span>
+        </div>
+        <div class="student-media-uploader">
+          <div class="student-media-previews">
+            <div class="student-photo-preview-box" id="admissionPhotoPreview">
+              <span class="photo-placeholder-icon">👤</span>
+              <span class="photo-placeholder-text">No Photo</span>
+            </div>
+            <div class="student-media-controls">
+              <p class="media-helper-text">Choose student photo or PDF document from:</p>
+              <div class="media-source-buttons">
+                <button type="button" class="btn btn-sm btn-outline media-src-btn" onclick="triggerStudentMediaPicker('admission', 'files')">
+                  <span>📁 Files</span>
+                </button>
+                <button type="button" class="btn btn-sm btn-outline media-src-btn" onclick="triggerStudentMediaPicker('admission', 'gallery')">
+                  <span>🖼️ Gallery</span>
+                </button>
+                <button type="button" class="btn btn-sm btn-outline media-src-btn" onclick="openStudentCamera('admission')">
+                  <span>📷 Camera</span>
+                </button>
+                <button type="button" class="btn btn-sm btn-outline media-src-btn" onclick="triggerStudentMediaPicker('admission', 'pdf')">
+                  <span>📄 PDF</span>
+                </button>
+              </div>
+              <div class="student-pdf-preview hidden" id="admissionPdfPreview"></div>
+            </div>
+          </div>
+
+          <!-- Hidden File Inputs -->
+          <input type="file" id="admissionFilesInput" class="hidden" accept="image/*,.pdf,application/pdf" onchange="handleStudentMediaSelected('admission', this, 'files')">
+          <input type="file" id="admissionGalleryInput" class="hidden" accept="image/*" onchange="handleStudentMediaSelected('admission', this, 'gallery')">
+          <input type="file" id="admissionCameraInput" class="hidden" accept="image/*" capture="user" onchange="handleStudentMediaSelected('admission', this, 'camera')">
+          <input type="file" id="admissionPdfInput" class="hidden" accept=".pdf,application/pdf" onchange="handleStudentMediaSelected('admission', this, 'pdf')">
+
+          <!-- Live Camera Capture Panel -->
+          <div class="camera-capture-panel hidden" id="admissionCameraBox">
+            <video id="admissionCameraVideo" class="camera-video-feed" autoplay playsinline muted></video>
+            <div class="camera-capture-actions">
+              <button type="button" class="btn btn-sm btn-primary" onclick="captureStudentCameraPhoto('admission')">📸 Capture Photo</button>
+              <button type="button" class="btn btn-sm btn-outline" onclick="stopStudentCamera('admission')">Close Camera</button>
+            </div>
+          </div>
+        </div>
+
         <div class="modal-footer">
           <button type="button" class="btn btn-outline" onclick="closeAdmissionModal()">Cancel</button>
           <button type="submit" class="btn btn-primary">
@@ -1371,6 +1818,50 @@
           <div class="form-group flex-1">
             <label for="editPassword">Portal Password</label>
             <input type="text" id="editPassword" class="form-input" required>
+          </div>
+        </div>
+
+        <!-- Edit Student Photo & Document -->
+        <div class="modal-section-title">
+          <span>Student Photo &amp; Document (Optional)</span>
+        </div>
+        <div class="student-media-uploader">
+          <div class="student-media-previews">
+            <div class="student-photo-preview-box" id="editPhotoPreview">
+              <span class="photo-placeholder-icon">👤</span>
+              <span class="photo-placeholder-text">No Photo</span>
+            </div>
+            <div class="student-media-controls">
+              <p class="media-helper-text">Update student photo or PDF document from:</p>
+              <div class="media-source-buttons">
+                <button type="button" class="btn btn-sm btn-outline media-src-btn" onclick="triggerStudentMediaPicker('edit', 'files')">
+                  <span>📁 Files</span>
+                </button>
+                <button type="button" class="btn btn-sm btn-outline media-src-btn" onclick="triggerStudentMediaPicker('edit', 'gallery')">
+                  <span>🖼️ Gallery</span>
+                </button>
+                <button type="button" class="btn btn-sm btn-outline media-src-btn" onclick="openStudentCamera('edit')">
+                  <span>📷 Camera</span>
+                </button>
+                <button type="button" class="btn btn-sm btn-outline media-src-btn" onclick="triggerStudentMediaPicker('edit', 'pdf')">
+                  <span>📄 PDF</span>
+                </button>
+              </div>
+              <div class="student-pdf-preview hidden" id="editPdfPreview"></div>
+            </div>
+          </div>
+
+          <input type="file" id="editFilesInput" class="hidden" accept="image/*,.pdf,application/pdf" onchange="handleStudentMediaSelected('edit', this, 'files')">
+          <input type="file" id="editGalleryInput" class="hidden" accept="image/*" onchange="handleStudentMediaSelected('edit', this, 'gallery')">
+          <input type="file" id="editCameraInput" class="hidden" accept="image/*" capture="user" onchange="handleStudentMediaSelected('edit', this, 'camera')">
+          <input type="file" id="editPdfInput" class="hidden" accept=".pdf,application/pdf" onchange="handleStudentMediaSelected('edit', this, 'pdf')">
+
+          <div class="camera-capture-panel hidden" id="editCameraBox">
+            <video id="editCameraVideo" class="camera-video-feed" autoplay playsinline muted></video>
+            <div class="camera-capture-actions">
+              <button type="button" class="btn btn-sm btn-primary" onclick="captureStudentCameraPhoto('edit')">📸 Capture Photo</button>
+              <button type="button" class="btn btn-sm btn-outline" onclick="stopStudentCamera('edit')">Close Camera</button>
+            </div>
           </div>
         </div>
 
@@ -1530,50 +2021,45 @@
           </div>
         </div>
 
-        <!-- 1-Click Role Switcher & Student Roll Selector -->
-        <div style="margin: 20px 0 24px 0;">
+        <!-- Active Role Session Isolation Info (Only shows the logged-in role) -->
+        <div id="rbacRoleSwitcherSection" style="margin: 20px 0 24px 0;">
           <h4 style="font-size: 14px; font-weight: 800; color: var(--text-main); margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="16 11 18 13 22 9"/></svg>
-            SWITCH ACCESS ROLE / STUDENT ROLL NUMBER
+            ACTIVE AUTHENTICATED ROLE SESSION
           </h4>
 
           <div class="rbac-role-grid">
             <!-- Faculty Role Card -->
-            <div class="rbac-role-tile" id="tileFaculty" onclick="switchPortalMode('teacher'); closeRbacModal();">
+            <div class="rbac-role-tile" id="tileFaculty">
               <div class="role-tile-header">
                 <span class="role-tile-icon">👨‍🏫</span>
                 <span class="role-tile-title">Faculty / Teacher</span>
               </div>
-              <p class="role-tile-desc">Mark daily attendance, manage students, approve leaves, and access shortage analytics.</p>
-              <button type="button" class="btn btn-sm btn-outline-primary btn-block">Switch to Faculty</button>
+              <p class="role-tile-desc">Mark daily attendance, manage students, subjects &amp; marks, approve leaves, and access shortage analytics.</p>
+              <span class="badge badge-success" style="align-self:flex-start;">Active Session</span>
             </div>
 
             <!-- Student Roll-Based Access Card -->
             <div class="rbac-role-tile" id="tileStudent">
               <div class="role-tile-header">
                 <span class="role-tile-icon">🎓</span>
-                <span class="role-tile-title">Student (Roll-Based)</span>
+                <span class="role-tile-title" id="rbacStudentTileTitle">Student (Roll-Based)</span>
               </div>
-              <p class="role-tile-desc">View personal attendance, monthly heatmap, subject logs, and apply for student leave.</p>
-              <div style="margin-top: 8px;">
-                <label for="rbacStudentSelect" style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Choose Student Roll #:</label>
-                <select id="rbacStudentSelect" class="form-select form-select-sm" style="margin-bottom: 8px;">
-                  <!-- Populated dynamically via JS -->
-                </select>
-                <button type="button" class="btn btn-sm btn-outline-success btn-block" onclick="activateStudentFromRbac()">Activate Student Roll</button>
-              </div>
+              <p class="role-tile-desc">View personal attendance, marks, monthly calendar, own profile slip, and push leave letters.</p>
+              <span class="badge badge-success" style="align-self:flex-start;">Isolated Roll Session</span>
             </div>
 
             <!-- ITDA District Admin Card -->
-            <div class="rbac-role-tile" id="tileAdmin" onclick="switchPortalMode('admin'); closeRbacModal();">
+            <div class="rbac-role-tile" id="tileAdmin">
               <div class="role-tile-header">
                 <span class="role-tile-icon">🏛️</span>
                 <span class="role-tile-title">ITDA District Admin</span>
               </div>
-              <p class="role-tile-desc">Executive oversight, ASR District 208 officers directory, and Sachivalayam village compliance.</p>
-              <button type="button" class="btn btn-sm btn-outline-purple btn-block">Switch to Admin</button>
+              <p class="role-tile-desc">Full portal operator: colors, images, fonts, layout, toppers list, ASR officers &amp; mapped villages.</p>
+              <span class="badge badge-purple" style="align-self:flex-start;">Full Site Operator</span>
             </div>
           </div>
+          <p class="text-xs text-muted" style="margin-top: 10px;">Each login is isolated to its specific role/roll session. Click <b>Sign Out</b> to log in with a different role or Roll #.</p>
         </div>
 
         <!-- RBAC Permissions Matrix Table -->
@@ -1597,7 +2083,10 @@
                 <td><b>Mark Daily Attendance</b><br><span class="text-muted text-xs">Record Present, Absent, Late in Register</span></td>
                 <td style="text-align: center;"><span class="badge badge-success">✓ Authorized</span></td>
                 <td style="text-align: center;"><span class="badge badge-danger">✕ Restricted</span></td>
-                <td style="text-align: center;"><span class="badge badge-success">✓ Authorized</span></td>
+                <td style="text-align: center;" id="rbacAdminAttendanceCell">
+                  <span class="badge badge-warning">⏳ Requires Teacher Approval</span>
+                  <div class="text-muted text-xs" style="margin-top:4px;">When teacher unavailable</div>
+                </td>
               </tr>
               <tr>
                 <td><b>Enroll & Edit Students</b><br><span class="text-muted text-xs">Add new student, modify village, father name</span></td>
@@ -1641,6 +2130,18 @@
                 <td style="text-align: center;"><span class="badge badge-subtle">Personal Slip Only</span></td>
                 <td style="text-align: center;"><span class="badge badge-success">✓ Full CSV Export</span></td>
               </tr>
+              <tr>
+                <td><b>Manage Subjects &amp; Marks</b><br><span class="text-muted text-xs">Add/edit courses, enter student internal &amp; external marks</span></td>
+                <td style="text-align: center;"><span class="badge badge-success">✓ Authorized</span></td>
+                <td style="text-align: center;"><span class="badge badge-subtle">View Own Marks Only</span></td>
+                <td style="text-align: center;"><span class="badge badge-success">✓ Authorized</span></td>
+              </tr>
+              <tr>
+                <td><b>Website Control &amp; Toppers List</b><br><span class="text-muted text-xs">Operate site colors, images, fonts, layout &amp; highlight toppers</span></td>
+                <td style="text-align: center;"><span class="badge badge-danger">✕ ITDA Admin Only</span></td>
+                <td style="text-align: center;"><span class="badge badge-danger">✕ Restricted</span></td>
+                <td style="text-align: center;"><span class="badge badge-success">✓ Full Site Operator</span></td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -1678,13 +2179,408 @@
         <div style="font-size: 12.5px; color: var(--text-muted); line-height: 1.6;">
           <p><b>Your Current Role:</b> <span id="rbacDeniedCurrentRole">Student (Roll-Based)</span></p>
           <p><b>Required Privilege:</b> <span id="rbacDeniedRequiredRole">Faculty / Administrator</span></p>
-          <p style="margin-top: 10px;">To perform administrative actions like marking attendance or enrolling students, switch to the <b>Faculty</b> or <b>Admin</b> role.</p>
+          <p style="margin-top: 10px;">Your current login is isolated to this role only. To log in with a different role, please <b>Sign Out</b> first.</p>
         </div>
       </div>
 
       <div class="modal-footer" style="gap: 10px;">
         <button type="button" class="btn btn-outline" onclick="closeRbacDeniedModal()">Stay on Current Page</button>
-        <button type="button" class="btn btn-primary" onclick="switchPortalMode('teacher'); closeRbacDeniedModal();">Switch to Faculty Role</button>
+        <button type="button" class="btn btn-ghost-danger" onclick="closeRbacDeniedModal(); handleLogout();">Sign Out to Login</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ================= MODAL: ROLE & ROLL AUTHENTICATION ================= -->
+  <dialog id="roleAuthModal" class="app-modal">
+    <div class="modal-card" style="max-width: 460px;">
+      <div class="modal-header">
+        <div style="display:flex; align-items:center; gap:12px;">
+          <div class="rbac-modal-shield-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </div>
+          <div>
+            <h2 class="modal-title" id="roleAuthTitle">Authenticate Role Switch</h2>
+            <p class="modal-subtitle" id="roleAuthSubtitle">Verify credentials to switch active portal role</p>
+          </div>
+        </div>
+        <button type="button" class="modal-close-btn" onclick="closeRoleAuthModal()">✕</button>
+      </div>
+
+      <form id="roleAuthForm" onsubmit="handleRoleAuthSubmit(event)">
+        <div class="modal-body" style="padding: 22px 24px;">
+          <div class="role-auth-target-bar" id="roleAuthTargetBar">
+            <span class="badge badge-success" id="roleAuthTargetBadge">👨‍🏫 Faculty Authentication</span>
+            <span class="text-xs text-muted" id="roleAuthCurrentNote">Current: Guest</span>
+          </div>
+
+          <!-- Faculty / Admin Credential Fields -->
+          <div id="roleAuthStaffFields">
+            <div class="form-group mb-3">
+              <label for="roleAuthUser" id="roleAuthUserLabel">Username</label>
+              <input type="text" id="roleAuthUser" class="form-input" placeholder="Enter username" autocomplete="username">
+            </div>
+            <div class="form-group mb-2">
+              <label for="roleAuthPass">Password</label>
+              <input type="password" id="roleAuthPass" class="form-input" placeholder="Enter password" autocomplete="current-password">
+            </div>
+          </div>
+
+          <!-- Student Roll-Based Credential Fields -->
+          <div id="roleAuthStudentFields" class="hidden">
+            <div class="form-group mb-3">
+              <label for="roleAuthRollSelect">Select Student Roll #</label>
+              <select id="roleAuthRollSelect" class="form-select" onchange="syncRoleAuthRollInput(this.value)">
+                <!-- Populated dynamically -->
+              </select>
+            </div>
+            <div class="form-group mb-3">
+              <label for="roleAuthRollInput">Student Roll Number</label>
+              <input type="text" id="roleAuthRollInput" class="form-input" placeholder="e.g. 1, 2, 3...">
+            </div>
+            <div class="form-group mb-2">
+              <label for="roleAuthStudentPass">Student Portal Password</label>
+              <input type="password" id="roleAuthStudentPass" class="form-input" placeholder="Enter student password" autocomplete="current-password">
+            </div>
+          </div>
+
+          <div class="demo-account-hint" id="roleAuthDemoHint" style="margin-top: 12px;">
+            <span>Demo Credentials:</span>
+            <code id="roleAuthDemoCode">teacher / teach123</code>
+          </div>
+
+          <p id="roleAuthError" class="auth-error-msg" style="margin-top: 10px;"></p>
+        </div>
+
+        <div class="modal-footer" style="gap: 10px;">
+          <button type="button" class="btn btn-outline" onclick="closeRoleAuthModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="roleAuthSubmitBtn">Verify &amp; Switch Role</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- ================= MODAL: ADD / EDIT ASR OFFICER (ITDA ADMIN) ================= -->
+  <dialog id="officerEditorModal" class="app-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" id="officerModalTitle">Add New ASR / ITDA Officer</h2>
+          <p class="modal-subtitle">Update or enroll official administrative contact details in the 2026 Directory</p>
+        </div>
+        <button type="button" class="modal-close-btn" onclick="closeOfficerModal()">✕</button>
+      </div>
+
+      <form id="officerEditorForm" onsubmit="handleSaveOfficer(event)">
+        <input type="hidden" id="officerEditId">
+        <div class="form-row mb-3">
+          <div class="form-group flex-2">
+            <label for="officerNameInput">Officer Full Name *</label>
+            <input type="text" id="officerNameInput" class="form-input" placeholder="e.g. Sri V. Abhishek, IAS" required>
+          </div>
+          <div class="form-group flex-2">
+            <label for="officerDesigInput">Designation / Post *</label>
+            <input type="text" id="officerDesigInput" class="form-input" placeholder="e.g. Project Officer, ITDA Paderu" required>
+          </div>
+        </div>
+
+        <div class="form-row mb-3">
+          <div class="form-group flex-1">
+            <label for="officerLevelSelect">Administrative Level *</label>
+            <select id="officerLevelSelect" class="form-select" required>
+              <option value="State">State</option>
+              <option value="District">District</option>
+              <option value="ITDA" selected>ITDA</option>
+              <option value="Division">Division</option>
+              <option value="Mandalam">Mandalam</option>
+              <option value="Grama Panchayat / Village">Grama Panchayat / Village</option>
+            </select>
+          </div>
+          <div class="form-group flex-1">
+            <label for="officerMandalSelect">Mandal / Jurisdiction *</label>
+            <select id="officerMandalSelect" class="form-select" required>
+              <option value="District HQ / State">District HQ / State</option>
+              <option value="Paderu">Paderu</option>
+              <option value="Araku Valley">Araku Valley</option>
+              <option value="Ananthagiri">Ananthagiri</option>
+              <option value="Dumbriguda">Dumbriguda</option>
+              <option value="Hukumpeta">Hukumpeta</option>
+              <option value="Pedabayalu">Pedabayalu</option>
+              <option value="Munchingiputtu">Munchingiputtu</option>
+              <option value="G. Madugula">G. Madugula</option>
+              <option value="Chintapalli">Chintapalli</option>
+              <option value="G.K. Veedhi">G.K. Veedhi</option>
+              <option value="Koyyuru">Koyyuru</option>
+            </select>
+          </div>
+          <div class="form-group flex-1">
+            <label for="officerDeptInput">Department *</label>
+            <input type="text" id="officerDeptInput" class="form-input" placeholder="Tribal Welfare & Education" required>
+          </div>
+        </div>
+
+        <div class="form-row mb-3">
+          <div class="form-group flex-1">
+            <label for="officerJurisdictionInput">Jurisdiction Scope *</label>
+            <input type="text" id="officerJurisdictionInput" class="form-input" placeholder="e.g. All 11 Agency Mandals" required>
+          </div>
+          <div class="form-group flex-1">
+            <label for="officerOfficeInput">Office Location *</label>
+            <input type="text" id="officerOfficeInput" class="form-input" placeholder="e.g. ITDA Bhavan, Paderu" required>
+          </div>
+        </div>
+
+        <div class="form-row mb-3">
+          <div class="form-group flex-1">
+            <label for="officerMobileInput">Mobile / CUG Number *</label>
+            <input type="tel" id="officerMobileInput" class="form-input" placeholder="+91 94401 XXXXX" required>
+          </div>
+          <div class="form-group flex-1">
+            <label for="officerPhoneInput">Office Landline (Optional)</label>
+            <input type="tel" id="officerPhoneInput" class="form-input" placeholder="08935-250XXX">
+          </div>
+          <div class="form-group flex-1">
+            <label for="officerEmailInput">Official Email</label>
+            <input type="email" id="officerEmailInput" class="form-input" placeholder="officer@ap.gov.in">
+          </div>
+        </div>
+
+        <div class="form-group mb-3">
+          <label for="officerWorkInput">Mandate &amp; Key Responsibilities in 2026 *</label>
+          <textarea id="officerWorkInput" rows="2" class="form-textarea" placeholder="Describe 2026 duties, schemes, and responsibilities..." required></textarea>
+        </div>
+
+        <div class="form-group mb-2">
+          <label>Officer Profile Photo (Optional)</label>
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm btn-outline" onclick="document.getElementById('officerPhotoFileInput').click()">🖼️ Upload Officer Photo</button>
+            <button type="button" class="btn btn-sm btn-ghost-danger" onclick="clearOfficerDraftPhoto()">✕ Clear Photo</button>
+            <span id="officerPhotoStatus" class="text-xs text-muted">No photo selected</span>
+          </div>
+          <input type="file" id="officerPhotoFileInput" class="hidden" accept="image/*" onchange="handleOfficerPhotoUpload(this)">
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="closeOfficerModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="officerSaveBtn">Save Officer</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- ================= MODAL: ADD / EDIT GRAMA SACHIVALAYAM & VILLAGES (ITDA ADMIN) ================= -->
+  <dialog id="sachivalayamEditorModal" class="app-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" id="sachiModalTitle">Add Grama Sachivalayam &amp; Mapped Villages</h2>
+          <p class="modal-subtitle">Add new villages, edit secretariat details, and assign village functionary contacts</p>
+        </div>
+        <button type="button" class="modal-close-btn" onclick="closeSachivalayamModal()">✕</button>
+      </div>
+
+      <form id="sachivalayamEditorForm" onsubmit="handleSaveSachivalayam(event)">
+        <input type="hidden" id="sachiEditCode">
+        <div class="form-row mb-3">
+          <div class="form-group flex-1">
+            <label for="sachiCodeInput">Secretariat Code *</label>
+            <input type="text" id="sachiCodeInput" class="form-input" placeholder="e.g. ASR-PAD-06" required>
+          </div>
+          <div class="form-group flex-2">
+            <label for="sachiNameInput">Grama Sachivalayam Name *</label>
+            <input type="text" id="sachiNameInput" class="form-input" placeholder="e.g. Chintalaveedhi Sachivalayam" required>
+          </div>
+        </div>
+
+        <div class="form-row mb-3">
+          <div class="form-group flex-1">
+            <label for="sachiMandalSelect">Agency Mandal *</label>
+            <select id="sachiMandalSelect" class="form-select" required>
+              <option value="Paderu">Paderu</option>
+              <option value="Araku Valley">Araku Valley</option>
+              <option value="Ananthagiri">Ananthagiri</option>
+              <option value="Dumbriguda">Dumbriguda</option>
+              <option value="Hukumpeta">Hukumpeta</option>
+              <option value="Pedabayalu">Pedabayalu</option>
+              <option value="Munchingiputtu">Munchingiputtu</option>
+              <option value="G. Madugula">G. Madugula</option>
+              <option value="Chintapalli">Chintapalli</option>
+              <option value="G.K. Veedhi">G.K. Veedhi</option>
+              <option value="Koyyuru">Koyyuru</option>
+            </select>
+          </div>
+          <div class="form-group flex-1">
+            <label for="sachiHqInput">Headquarter Village *</label>
+            <input type="text" id="sachiHqInput" class="form-input" placeholder="e.g. Chintalaveedhi" required>
+          </div>
+          <div class="form-group flex-1">
+            <label for="sachiPopInput">Approx. Population</label>
+            <input type="text" id="sachiPopInput" class="form-input" placeholder="e.g. 3,450">
+          </div>
+          <div class="form-group flex-1">
+            <label for="sachiHouseholdsInput">Households</label>
+            <input type="text" id="sachiHouseholdsInput" class="form-input" placeholder="e.g. 820">
+          </div>
+        </div>
+
+        <div class="form-group mb-3">
+          <label for="sachiVillagesInput">Mapped Villages &amp; Tribal Habitations (comma-separated) *</label>
+          <textarea id="sachiVillagesInput" rows="2" class="form-textarea" placeholder="Village 1, Village 2, Hamlet 3..." required></textarea>
+        </div>
+
+        <div class="modal-section-title"><span>Assigned Village Functionaries (Optional)</span></div>
+        <div class="form-row mb-2">
+          <div class="form-group flex-1">
+            <label for="sachiWedName">W&amp;ED Assistant Name</label>
+            <input type="text" id="sachiWedName" class="form-input" placeholder="Name">
+          </div>
+          <div class="form-group flex-1">
+            <label for="sachiWedPhone">W&amp;ED Phone</label>
+            <input type="tel" id="sachiWedPhone" class="form-input" placeholder="+91 9XXXX XXXXX">
+          </div>
+        </div>
+        <div class="form-row mb-2">
+          <div class="form-group flex-1">
+            <label for="sachiPsName">Panchayat Secretary Name</label>
+            <input type="text" id="sachiPsName" class="form-input" placeholder="Name">
+          </div>
+          <div class="form-group flex-1">
+            <label for="sachiPsPhone">Panchayat Secretary Phone</label>
+            <input type="tel" id="sachiPsPhone" class="form-input" placeholder="+91 9XXXX XXXXX">
+          </div>
+        </div>
+        <div class="form-row mb-2">
+          <div class="form-group flex-1">
+            <label for="sachiVroName">VRO Name</label>
+            <input type="text" id="sachiVroName" class="form-input" placeholder="Name">
+          </div>
+          <div class="form-group flex-1">
+            <label for="sachiVroPhone">VRO Phone</label>
+            <input type="tel" id="sachiVroPhone" class="form-input" placeholder="+91 9XXXX XXXXX">
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="closeSachivalayamModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="sachiSaveBtn">Save Sachivalayam &amp; Villages</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- ================= MODAL: POST DIRECTORY UPDATE (VIDEO / IMAGE / LINK / NOTICE) ================= -->
+  <dialog id="dirUpdateModal" class="app-modal">
+    <div class="modal-card" style="max-width: 560px;">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" id="dirUpdateModalTitle">Post Official ITDA Directory Update</h2>
+          <p class="modal-subtitle">Publish new updates in Video, Image, Link, or Circular format</p>
+        </div>
+        <button type="button" class="modal-close-btn" onclick="closeDirUpdateModal()">✕</button>
+      </div>
+
+      <form id="dirUpdateForm" onsubmit="handleSaveDirUpdate(event)">
+        <input type="hidden" id="dirUpdateEditId">
+        <div class="form-row mb-3">
+          <div class="form-group flex-1">
+            <label for="dirUpdateFormatSelect">Update Format *</label>
+            <select id="dirUpdateFormatSelect" class="form-select" onchange="toggleDirUpdateFormatFields()" required>
+              <option value="image">🖼️ Image Format</option>
+              <option value="video">🎬 Video Format</option>
+              <option value="link">🔗 Official Link / Portal Format</option>
+              <option value="notice">📢 Official Circular / Notice</option>
+            </select>
+          </div>
+          <div class="form-group flex-1">
+            <label for="dirUpdateMandalSelect">Mandal / Region</label>
+            <select id="dirUpdateMandalSelect" class="form-select">
+              <option value="All 11 Agency Mandals">All 11 Agency Mandals</option>
+              <option value="Paderu">Paderu (ITDA HQ)</option>
+              <option value="Araku Valley">Araku Valley</option>
+              <option value="Ananthagiri">Ananthagiri</option>
+              <option value="Dumbriguda">Dumbriguda</option>
+              <option value="Hukumpeta">Hukumpeta</option>
+              <option value="Pedabayalu">Pedabayalu</option>
+              <option value="Munchingiputtu">Munchingiputtu</option>
+              <option value="G. Madugula">G. Madugula</option>
+              <option value="Chintapalli">Chintapalli</option>
+              <option value="G.K. Veedhi">G.K. Veedhi</option>
+              <option value="Koyyuru">Koyyuru</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group mb-3">
+          <label for="dirUpdateTitleInput">Update Headline / Title *</label>
+          <input type="text" id="dirUpdateTitleInput" class="form-input" placeholder="e.g. ITDA Paderu Tribal Hostel Scholarship Drive 2026" required>
+        </div>
+
+        <div class="form-group mb-3" id="dirUpdateUrlGroup">
+          <label for="dirUpdateUrlInput" id="dirUpdateUrlLabel">Media / Link URL</label>
+          <input type="url" id="dirUpdateUrlInput" class="form-input" placeholder="https://...">
+        </div>
+
+        <div class="form-group mb-3" id="dirUpdateFileGroup">
+          <label id="dirUpdateFileLabel">Or Upload Image / Video File</label>
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm btn-outline" onclick="document.getElementById('dirUpdateFileInput').click()">📁 Choose File</button>
+            <button type="button" class="btn btn-sm btn-ghost-danger" onclick="clearDirUpdateDraftMedia()">✕ Clear File</button>
+            <span id="dirUpdateFileStatus" class="text-xs text-muted">No file uploaded</span>
+          </div>
+          <input type="file" id="dirUpdateFileInput" class="hidden" accept="image/*,video/*" onchange="handleDirUpdateFileUpload(this)">
+        </div>
+
+        <div class="form-group mb-3" id="dirUpdateLinkLabelGroup">
+          <label for="dirUpdateLinkLabelInput">Link Button Text (Optional)</label>
+          <input type="text" id="dirUpdateLinkLabelInput" class="form-input" placeholder="e.g. Open Official Circular →">
+        </div>
+
+        <div class="form-group mb-2">
+          <label for="dirUpdateDescInput">Update Description / Notes *</label>
+          <textarea id="dirUpdateDescInput" rows="3" class="form-textarea" placeholder="Add details, schedule, or instructions for officers, students & citizens..." required></textarea>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="closeDirUpdateModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="dirUpdateSaveBtn">Publish Update</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- ================= MODAL: READ STUDENT LEAVE LETTER ================= -->
+  <dialog id="leaveLetterModal" class="app-modal">
+    <div class="modal-card" style="max-width: 620px;">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" id="leaveLetterModalTitle">Student Leave Letter</h2>
+          <p class="modal-subtitle" id="leaveLetterModalSubtitle">Official leave application &amp; review status</p>
+        </div>
+        <button type="button" class="modal-close-btn" onclick="closeLeaveLetterModal()">✕</button>
+      </div>
+
+      <div class="modal-body" style="padding: 20px 24px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; flex-wrap:wrap;">
+          <span class="badge badge-subtle" id="leaveLetterMetaBadge">Request ID</span>
+          <span class="badge badge-warning" id="leaveLetterStatusBadge">Pending Review</span>
+        </div>
+
+        <div id="leaveLetterModalBody" class="leave-letter-preview-box" style="font-size:13.5px; line-height:1.65; padding:18px 20px;"></div>
+
+        <div id="leaveLetterReviewSection" class="hidden" style="margin-top: 12px;">
+          <div class="form-group">
+            <label for="leaveDecisionRemarkInput">Faculty / ITDA Admin Remark (Optional)</label>
+            <input type="text" id="leaveDecisionRemarkInput" class="form-input" placeholder="e.g. Approved for 2 days medical rest">
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer" style="gap: 10px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-outline" onclick="window.print()">🖨 Print Letter</button>
+        <div id="leaveLetterDecisionActions" class="hidden" style="display:flex; gap:8px;">
+          <button type="button" class="btn btn-outline-success" id="leaveLetterApproveBtn">✓ Approve</button>
+          <button type="button" class="btn btn-outline-danger" id="leaveLetterRejectBtn">✕ Reject</button>
+        </div>
+        <button type="button" class="btn btn-primary" onclick="closeLeaveLetterModal()">Close</button>
       </div>
     </div>
   </dialog>

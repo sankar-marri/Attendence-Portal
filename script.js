@@ -9,6 +9,14 @@ const STORAGE_STUDENTS = "attendance_students_v2";
 const STORAGE_ATTENDANCE = "attendance_records_v2";
 const STORAGE_LEAVES = "attendance_leaves_v2";
 const STORAGE_SESSION = "attendance_session_v2";
+const STORAGE_SUBJECTS = "attendance_subjects_v2";
+const STORAGE_MARKS = "attendance_marks_v2";
+const STORAGE_TOPPERS = "attendance_toppers_v2";
+const STORAGE_SITE_CONFIG = "itda_site_config_v2";
+const STORAGE_OFFICERS = "asr_officers_v2";
+const STORAGE_SACHIVALAYAMS = "asr_sachivalayams_v2";
+const STORAGE_DIR_UPDATES = "asr_directory_updates_v2";
+const STORAGE_ATT_DELEGATION = "attendance_admin_delegation_v2";
 
 // Admin / Faculty Credentials
 const FACULTY_CREDS = [
@@ -16,16 +24,55 @@ const FACULTY_CREDS = [
   { username: "admin", password: "admin123", name: "Project Officer (I/C)", role: "ITDA Paderu • ASR District" }
 ];
 
+// Default ITDA Site Config
+const DEFAULT_SITE_CONFIG = {
+  primaryColor: "#4f46e5",
+  bgColor: "#f8fafc",
+  themeMode: "light",
+  sidebarTheme: "light",
+  fontFamily: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+  fontSize: "14px",
+  sidebarPos: "left",
+  layoutDensity: "standard",
+  cardRadius: "16px",
+  bgImage: "",
+  logoImage: "itda_emblem.png",
+  bannerImage: "itda_logo.jpg",
+  brandTitle: "ITDA Paderu",
+  brandSub: "ASR District • 2026",
+  tickerText: "\"AP's Largest Populated Paderu ITDA Facing Leadership Vacuum\" — Deccan Chronicle",
+  showBanner: true,
+  showToppers: true
+};
+
 // App State
 let students = [];
 let attendance = {}; // { 'YYYY-MM-DD': { 'roll': 'present' | 'absent' | 'late' } }
 let leaves = [];
+let subjects = [];
+let marks = {}; // { [rollNumber]: { [subjectCode]: { internal: number, external: number } } }
+let toppers = [];
+let siteConfig = { ...DEFAULT_SITE_CONFIG };
 let asrOfficers = [];
 let asrSachivalayams = [];
+let dirUpdates = [];
+let attendanceDelegation = { approvedByTeacher: false, approvedByName: "", approvedAt: "", reason: "" };
+let officerDraftPhoto = "";
+let dirUpdateDraftMedia = "";
 let currentDirectoryView = "officers";
 let selectedDirectoryLevel = "ALL";
 let selectedDirectoryMandal = "ALL";
 let currentUser = null; // { role: 'teacher' | 'student', data: ... }
+let activeLoginTab = "teacher";
+let pendingRoleAuthTarget = null;
+const studentMediaDraft = {
+  admission: { photo: "", documentPdf: null },
+  edit: { photo: "", documentPdf: null }
+};
+const activeCameraStreams = {
+  admission: null,
+  edit: null
+};
 let currentCalendarDate = new Date(2026, 9, 1); // Defaults to October 2026 for rich academic data
 let selectedRegisterDate = todayDateString();
 
@@ -68,17 +115,41 @@ function toast(message, type = "info") {
   }, 3200);
 }
 
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 // Local Storage Wrappers
 function saveToStorage() {
   try {
     localStorage.setItem(STORAGE_STUDENTS, JSON.stringify(students));
     localStorage.setItem(STORAGE_ATTENDANCE, JSON.stringify(attendance));
     localStorage.setItem(STORAGE_LEAVES, JSON.stringify(leaves));
+    localStorage.setItem(STORAGE_SUBJECTS, JSON.stringify(subjects));
+    localStorage.setItem(STORAGE_MARKS, JSON.stringify(marks));
+    localStorage.setItem(STORAGE_TOPPERS, JSON.stringify(toppers));
+    localStorage.setItem(STORAGE_SITE_CONFIG, JSON.stringify(siteConfig));
+    if (Array.isArray(asrOfficers) && asrOfficers.length > 0) {
+      localStorage.setItem(STORAGE_OFFICERS, JSON.stringify(asrOfficers));
+    }
+    if (Array.isArray(asrSachivalayams) && asrSachivalayams.length > 0) {
+      localStorage.setItem(STORAGE_SACHIVALAYAMS, JSON.stringify(asrSachivalayams));
+    }
+    localStorage.setItem(STORAGE_DIR_UPDATES, JSON.stringify(dirUpdates));
+    localStorage.setItem(STORAGE_ATT_DELEGATION, JSON.stringify(attendanceDelegation));
     if (currentUser) {
       localStorage.setItem(STORAGE_SESSION, JSON.stringify(currentUser));
     }
+    return true;
   } catch (e) {
     console.error("Storage save failed:", e);
+    toast("Storage limit exceeded! Try a smaller photo or PDF attachment.", "danger");
+    return false;
   }
 }
 
@@ -88,6 +159,14 @@ function loadFromStorage() {
     const a = localStorage.getItem(STORAGE_ATTENDANCE);
     const l = localStorage.getItem(STORAGE_LEAVES);
     const sess = localStorage.getItem(STORAGE_SESSION);
+    const sub = localStorage.getItem(STORAGE_SUBJECTS);
+    const mk = localStorage.getItem(STORAGE_MARKS);
+    const tp = localStorage.getItem(STORAGE_TOPPERS);
+    const sc = localStorage.getItem(STORAGE_SITE_CONFIG);
+    const off = localStorage.getItem(STORAGE_OFFICERS);
+    const sac = localStorage.getItem(STORAGE_SACHIVALAYAMS);
+    const upd = localStorage.getItem(STORAGE_DIR_UPDATES);
+    const del = localStorage.getItem(STORAGE_ATT_DELEGATION);
 
     if (s) {
       const parsed = JSON.parse(s);
@@ -98,6 +177,14 @@ function loadFromStorage() {
     if (a) attendance = JSON.parse(a);
     if (l) leaves = JSON.parse(l);
     if (sess) currentUser = JSON.parse(sess);
+    if (sub) subjects = JSON.parse(sub);
+    if (mk) marks = JSON.parse(mk);
+    if (tp) toppers = JSON.parse(tp);
+    if (sc) siteConfig = { ...DEFAULT_SITE_CONFIG, ...JSON.parse(sc) };
+    if (off) asrOfficers = JSON.parse(off);
+    if (sac) asrSachivalayams = JSON.parse(sac);
+    if (upd) dirUpdates = JSON.parse(upd);
+    if (del) attendanceDelegation = { approvedByTeacher: false, approvedByName: "", approvedAt: "", reason: "", ...JSON.parse(del) };
   } catch (e) {
     console.error("Storage load error:", e);
   }
@@ -139,30 +226,50 @@ async function initApp() {
     seedSampleLeaves();
   }
 
-  // Load ASR District Officers Directory
-  try {
-    const res = await fetch("asr_officers_2026.json");
-    if (res.ok) {
-      asrOfficers = await res.json();
-    }
-  } catch (e) {
-    console.warn("Could not load asr_officers_2026.json via fetch:", e);
+  // Seed default Subjects, Marks & Toppers if empty
+  if (!Array.isArray(subjects) || subjects.length === 0) {
+    seedDefaultSubjects();
   }
-  if (!asrOfficers || asrOfficers.length === 0) {
-    asrOfficers = getFallbackAsrOfficers();
+  if (!marks || Object.keys(marks).length === 0) {
+    seedDefaultMarks();
+  }
+  if (!Array.isArray(toppers) || toppers.length === 0) {
+    seedDefaultToppers();
+  }
+  applySiteConfig();
+
+  // Load ASR District Officers Directory only if not customized/saved in storage
+  if (!Array.isArray(asrOfficers) || asrOfficers.length === 0) {
+    try {
+      const res = await fetch("asr_officers_2026.json");
+      if (res.ok) {
+        asrOfficers = await res.json();
+      }
+    } catch (e) {
+      console.warn("Could not load asr_officers_2026.json via fetch:", e);
+    }
+    if (!asrOfficers || asrOfficers.length === 0) {
+      asrOfficers = getFallbackAsrOfficers();
+    }
   }
 
-  // Load ASR Grama Sachivalayams & Mapped Villages
-  try {
-    const resSachi = await fetch("asr_sachivalayam_villages.json");
-    if (resSachi.ok) {
-      asrSachivalayams = await resSachi.json();
+  // Load ASR Grama Sachivalayams & Mapped Villages only if not customized/saved in storage
+  if (!Array.isArray(asrSachivalayams) || asrSachivalayams.length === 0) {
+    try {
+      const resSachi = await fetch("asr_sachivalayam_villages.json");
+      if (resSachi.ok) {
+        asrSachivalayams = await resSachi.json();
+      }
+    } catch (e) {
+      console.warn("Could not load asr_sachivalayam_villages.json via fetch:", e);
     }
-  } catch (e) {
-    console.warn("Could not load asr_sachivalayam_villages.json via fetch:", e);
+    if (!asrSachivalayams || asrSachivalayams.length === 0) {
+      asrSachivalayams = getFallbackAsrSachivalayams();
+    }
   }
-  if (!asrSachivalayams || asrSachivalayams.length === 0) {
-    asrSachivalayams = getFallbackAsrSachivalayams();
+
+  if (!Array.isArray(dirUpdates) || dirUpdates.length === 0) {
+    seedDefaultDirUpdates();
   }
 
   saveToStorage();
@@ -170,27 +277,15 @@ async function initApp() {
 
   // Pre-render directory so directory cards exist immediately
   renderAsrDirectory();
-
-  // Launch directly into active portal with all features ready!
-  if (!currentUser) {
-    currentUser = {
-      role: "teacher",
-      username: "teacher",
-      displayName: "Prof. R. V. Sharma",
-      designation: "APO (Education) • ITDA Paderu"
-    };
-    saveToStorage();
-  }
-
-  document.getElementById("loginPage")?.classList.add("hidden");
-  document.getElementById("appContainer")?.classList.remove("hidden");
-  setupUserShell();
   populateTopbarStudentDropdown();
 
-  if (currentUser.role === "teacher") {
-    navigateTo("teacher-dashboard");
+  // Require authentication when no valid active session exists
+  if (currentUser && currentUser.role) {
+    restoreSession();
   } else {
-    navigateTo("student-dashboard");
+    currentUser = null;
+    document.getElementById("appContainer")?.classList.add("hidden");
+    document.getElementById("loginPage")?.classList.remove("hidden");
   }
 
   // Set today date on register picker
@@ -202,6 +297,10 @@ async function initApp() {
   if (dateDisplay) {
     dateDisplay.textContent = formatDateDisplay(selectedRegisterDate);
   }
+
+  // Ensure active webcam streams stop if modal is closed via Escape or backdrop
+  document.getElementById("newStudentModal")?.addEventListener("close", () => stopStudentCamera("admission"));
+  document.getElementById("editStudentModal")?.addEventListener("close", () => stopStudentCamera("edit"));
 }
 
 /**
@@ -299,12 +398,16 @@ function selectDemoStudent(roll) {
 // AUTHENTICATION & ROLE SWITCHING (RBAC)
 // ========================================================
 function switchLoginRole(role) {
+  activeLoginTab = role;
   const tabTeacher = document.getElementById("tabTeacher");
   const tabStudent = document.getElementById("tabStudent");
   const tabAdmin = document.getElementById("tabAdmin");
   const teacherForm = document.getElementById("teacherLoginForm");
   const studentForm = document.getElementById("studentLoginForm");
   const errorMsg = document.getElementById("loginError");
+  const submitBtn = document.getElementById("teacherLoginSubmitBtn");
+  const demoHint = document.getElementById("teacherDemoHint");
+  const userLabel = document.querySelector('label[for="teacherUser"]');
 
   if (errorMsg) errorMsg.textContent = "";
 
@@ -320,6 +423,9 @@ function switchLoginRole(role) {
     const pInput = document.getElementById("teacherPass");
     if (uInput) uInput.value = "teacher";
     if (pInput) pInput.value = "teach123";
+    if (userLabel) userLabel.textContent = "Faculty Username";
+    if (submitBtn) submitBtn.querySelector("span").textContent = "Sign In as Faculty";
+    if (demoHint) demoHint.innerHTML = '<span>Demo Credentials:</span><code>teacher / teach123</code>';
   } else if (role === "admin") {
     tabAdmin?.classList.add("active");
     teacherForm?.classList.remove("hidden");
@@ -328,6 +434,9 @@ function switchLoginRole(role) {
     const pInput = document.getElementById("teacherPass");
     if (uInput) uInput.value = "admin";
     if (pInput) pInput.value = "admin123";
+    if (userLabel) userLabel.textContent = "ITDA Admin Username";
+    if (submitBtn) submitBtn.querySelector("span").textContent = "Sign In as ITDA Admin";
+    if (demoHint) demoHint.innerHTML = '<span>Demo Credentials:</span><code>admin / admin123</code>';
   } else {
     tabStudent?.classList.add("active");
     teacherForm?.classList.add("hidden");
@@ -348,11 +457,22 @@ function handleTeacherLogin(event) {
     return;
   }
 
+  const matchedRole = match.username === "admin" ? "admin" : "teacher";
+  if (activeLoginTab === "admin" && matchedRole !== "admin") {
+    if (errorMsg) errorMsg.textContent = "ITDA Admin tab requires ITDA Admin credentials (admin / admin123).";
+    return;
+  }
+  if (activeLoginTab === "teacher" && matchedRole !== "teacher") {
+    if (errorMsg) errorMsg.textContent = "Faculty tab requires Faculty credentials (teacher / teach123).";
+    return;
+  }
+
   currentUser = {
-    role: match.username === "admin" ? "admin" : "teacher",
+    role: matchedRole,
     username: match.username,
     displayName: match.name,
-    designation: match.role
+    designation: match.role,
+    authenticatedAt: new Date().toISOString()
   };
 
   saveToStorage();
@@ -372,10 +492,10 @@ function handleStudentLogin(event) {
     return;
   }
 
-  // Check password (default "student123" or student.password)
+  // Check password against the student's portal password (default "student123")
   const validPass = student.password || "student123";
-  if (password !== validPass && password !== "student123") {
-    if (errorMsg) errorMsg.textContent = "Incorrect password. Demo password is: student123";
+  if (password !== validPass) {
+    if (errorMsg) errorMsg.textContent = "Incorrect password for Roll #" + student.rollNumber + ". Demo password is: student123";
     return;
   }
 
@@ -383,7 +503,8 @@ function handleStudentLogin(event) {
     role: "student",
     rollNumber: student.rollNumber,
     displayName: student.name,
-    studentData: student
+    studentData: student,
+    authenticatedAt: new Date().toISOString()
   };
 
   saveToStorage();
@@ -395,10 +516,14 @@ function loginSuccess() {
   document.getElementById("appContainer").classList.remove("hidden");
 
   setupUserShell();
+  populateTopbarStudentDropdown();
 
-  if (currentUser.role === "teacher") {
+  if (currentUser.role === "teacher" || currentUser.role === "admin") {
     navigateTo("teacher-dashboard");
     toast(`Welcome, ${currentUser.displayName}!`, "success");
+  } else if (currentUser.role === "guest") {
+    navigateTo("asr-directory");
+    toast("Viewing ASR District Public Directory (Read-Only).", "info");
   } else {
     navigateTo("student-dashboard");
     toast(`Welcome back, ${currentUser.displayName}!`, "success");
@@ -409,12 +534,15 @@ function restoreSession() {
   document.getElementById("loginPage").classList.add("hidden");
   document.getElementById("appContainer").classList.remove("hidden");
   setupUserShell();
+  populateTopbarStudentDropdown();
 
-  if (currentUser.role === "teacher") {
+  if (currentUser.role === "teacher" || currentUser.role === "admin") {
     navigateTo("teacher-dashboard");
+  } else if (currentUser.role === "guest") {
+    navigateTo("asr-directory");
   } else {
     // Refresh student data in case it was edited by teacher
-    const freshData = students.find(s => s.rollNumber === currentUser.rollNumber);
+    const freshData = students.find(s => String(s.rollNumber) === String(currentUser.rollNumber));
     if (freshData) currentUser.studentData = freshData;
     navigateTo("student-dashboard");
   }
@@ -433,23 +561,47 @@ function setupUserShell() {
   const modeFac = document.getElementById("modeFaculty");
   const modeStud = document.getElementById("modeStudent");
   const modeAdm = document.getElementById("modeAdmin");
+  const modeSwitcher = document.getElementById("topbarModeSwitcher");
+  const modeStudentLabel = document.getElementById("modeStudentLabel");
   const topbarRollWrap = document.getElementById("topbarRollWrap");
   const topbarStudentSelect = document.getElementById("topbarStudentSelect");
   const sidebarRbacLabel = document.getElementById("sidebarRbacRoleLabel");
   const topbarRbacBadge = document.getElementById("topbarRbacBadge");
 
+  const navItdaControlBtn = document.getElementById("navItdaControlBtn");
+  const teacherToppersManageBtn = document.getElementById("teacherToppersManageBtn");
+  const dirAddBtn = document.getElementById("directoryAddStudentBtn");
+  const dirExportBtn = document.getElementById("directoryExportCsvBtn");
+  const itdaDirAdminControls = document.getElementById("itdaDirAdminControls");
+
+  if (!currentUser) return;
+
+  if (itdaDirAdminControls) {
+    itdaDirAdminControls.classList.toggle("hidden", currentUser.role !== "admin");
+  }
+
+  // Isolate topbar session badge to ONLY the authenticated role
+  modeSwitcher?.classList.remove("hidden");
+  modeFac?.classList.add("hidden");
+  modeStud?.classList.add("hidden");
+  modeAdm?.classList.add("hidden");
+
   if (currentUser.role === "teacher" || currentUser.role === "admin") {
     if (currentUser.role === "admin") {
       modeFac?.classList.remove("active");
       modeStud?.classList.remove("active");
+      modeAdm?.classList.remove("hidden");
       modeAdm?.classList.add("active");
       sidebarRolePill.textContent = "ITDA Admin";
       sidebarAvatar.textContent = "A";
       sidebarAvatar.style.background = "#6d28d9";
       topbarRoleBadge.textContent = "District Admin";
-      if (sidebarRbacLabel) sidebarRbacLabel.textContent = "RBAC: Admin";
-      if (topbarRbacBadge) topbarRbacBadge.textContent = "Role: Admin";
+      if (sidebarRbacLabel) sidebarRbacLabel.textContent = "RBAC: ITDA Admin";
+      if (topbarRbacBadge) topbarRbacBadge.textContent = "Role: ITDA Admin";
+      navItdaControlBtn?.classList.remove("hidden");
+      teacherToppersManageBtn?.classList.remove("hidden");
     } else {
+      modeFac?.classList.remove("hidden");
       modeFac?.classList.add("active");
       modeStud?.classList.remove("active");
       modeAdm?.classList.remove("active");
@@ -459,28 +611,59 @@ function setupUserShell() {
       topbarRoleBadge.textContent = "Faculty Admin";
       if (sidebarRbacLabel) sidebarRbacLabel.textContent = "RBAC: Faculty";
       if (topbarRbacBadge) topbarRbacBadge.textContent = "Role: Faculty";
+      navItdaControlBtn?.classList.add("hidden");
+      teacherToppersManageBtn?.classList.add("hidden");
     }
     if (topbarRollWrap) topbarRollWrap.style.display = "none";
     if (topbarStudentSelect) topbarStudentSelect.style.display = "none";
     teacherNav.classList.remove("hidden");
     studentNav.classList.add("hidden");
+    dirAddBtn?.classList.remove("hidden");
+    dirExportBtn?.classList.remove("hidden");
     sidebarUserName.textContent = currentUser.displayName;
     sidebarUserSub.textContent = currentUser.designation || "ITDA Paderu • ASR District";
     if (teacherTopbarActions) teacherTopbarActions.classList.remove("hidden");
     updatePendingLeavesBadge();
+  } else if (currentUser.role === "guest") {
+    modeSwitcher?.classList.add("hidden");
+    modeFac?.classList.remove("active");
+    modeStud?.classList.remove("active");
+    modeAdm?.classList.remove("active");
+    if (topbarRollWrap) topbarRollWrap.style.display = "none";
+    if (topbarStudentSelect) topbarStudentSelect.style.display = "none";
+    teacherNav.classList.add("hidden");
+    studentNav.classList.add("hidden");
+    navItdaControlBtn?.classList.add("hidden");
+    dirAddBtn?.classList.add("hidden");
+    dirExportBtn?.classList.add("hidden");
+    sidebarRolePill.textContent = "Public Access";
+    sidebarAvatar.textContent = "🏛️";
+    sidebarAvatar.style.background = "#047857";
+    sidebarUserName.textContent = "Public Citizen / Guest";
+    sidebarUserSub.textContent = "ASR District Administration (2026)";
+    topbarRoleBadge.textContent = "Public Directory";
+    if (sidebarRbacLabel) sidebarRbacLabel.textContent = "RBAC: Public Guest";
+    if (topbarRbacBadge) topbarRbacBadge.textContent = "Role: Public Guest";
+    if (teacherTopbarActions) teacherTopbarActions.classList.add("hidden");
   } else {
     modeFac?.classList.remove("active");
+    modeStud?.classList.remove("hidden");
     modeStud?.classList.add("active");
     modeAdm?.classList.remove("active");
-    if (topbarRollWrap) topbarRollWrap.style.display = "inline-flex";
+    if (modeStudentLabel) modeStudentLabel.textContent = "🎓 Student (Roll #" + currentUser.rollNumber + ")";
+    // Hide the all-students roll dropdown so logged-in student sees only their own specific session
+    if (topbarRollWrap) topbarRollWrap.style.display = "none";
     if (topbarStudentSelect) {
-      topbarStudentSelect.style.display = "inline-block";
+      topbarStudentSelect.style.display = "none";
       topbarStudentSelect.value = currentUser.rollNumber;
     }
-    if (sidebarRbacLabel) sidebarRbacLabel.textContent = "RBAC: Roll #" + currentUser.rollNumber;
-    if (topbarRbacBadge) topbarRbacBadge.textContent = "Roll #" + currentUser.rollNumber;
+    if (sidebarRbacLabel) sidebarRbacLabel.textContent = "RBAC: Student #" + currentUser.rollNumber;
+    if (topbarRbacBadge) topbarRbacBadge.textContent = "Role: Student #" + currentUser.rollNumber;
     teacherNav.classList.add("hidden");
     studentNav.classList.remove("hidden");
+    navItdaControlBtn?.classList.add("hidden");
+    dirAddBtn?.classList.add("hidden");
+    dirExportBtn?.classList.add("hidden");
     sidebarRolePill.textContent = "Student #" + currentUser.rollNumber;
     sidebarAvatar.textContent = (currentUser.displayName || "S").charAt(0).toUpperCase();
     sidebarAvatar.style.background = "var(--accent-purple)";
@@ -527,18 +710,57 @@ function toggleSidebar(open) {
 function navigateTo(pageId) {
   toggleSidebar(false);
 
-  // RBAC ROUTE GUARD: Protect Faculty/Teacher pages from unauthorized Student access
+  // RBAC ROUTE GUARD: Protect Faculty/Teacher and Student pages based on authenticated role
+  if (!currentUser) {
+    document.getElementById("appContainer")?.classList.add("hidden");
+    document.getElementById("loginPage")?.classList.remove("hidden");
+    return;
+  }
+
+  if (currentUser.role === "guest" && pageId !== "asr-directory") {
+    showRbacDenied(
+      "Access " + pageId.replace(/^(teacher|student)-/, "").toUpperCase(),
+      "Authenticated Faculty, Student, or ITDA Admin"
+    );
+    return;
+  }
+
   const teacherRestrictedPages = [
     "teacher-dashboard",
     "teacher-register",
     "teacher-leaves",
-    "teacher-analytics"
+    "teacher-analytics",
+    "manage-academics"
   ];
 
-  if (currentUser && currentUser.role === "student" && teacherRestrictedPages.includes(pageId)) {
+  if (currentUser.role === "student" && teacherRestrictedPages.includes(pageId)) {
     showRbacDenied(
-      "Access " + pageId.replace("teacher-", "Faculty ").toUpperCase(),
+      "Access " + pageId.replace(/^(teacher|manage)-/, "").toUpperCase(),
       "Faculty / Administration"
+    );
+    return;
+  }
+
+  if (pageId === "itda-control" && !hasPermission("manage_site_config")) {
+    showRbacDenied(
+      "Operate ITDA Website Control Studio & Toppers",
+      "ITDA District Admin Only"
+    );
+    return;
+  }
+
+  const studentOnlyPages = [
+    "student-dashboard",
+    "student-subjects",
+    "student-calendar",
+    "student-leaves",
+    "student-profile"
+  ];
+
+  if ((currentUser.role === "teacher" || currentUser.role === "admin") && studentOnlyPages.includes(pageId)) {
+    showRbacDenied(
+      "Access Student Personal Hub",
+      "Authenticated Student (Roll-Based Account)"
     );
     return;
   }
@@ -570,9 +792,24 @@ function navigateTo(pageId) {
       renderAttendanceRegister();
       break;
     case "teacher-students":
-      pageTitle.textContent = "Students Directory";
-      pageSubtitle.textContent = "Comprehensive student records, profile editing, and admissions";
+      if (currentUser.role === "student") {
+        pageTitle.textContent = "Classmates List";
+        pageSubtitle.textContent = "Roll numbers and names only (other student details protected)";
+      } else {
+        pageTitle.textContent = "Students Directory";
+        pageSubtitle.textContent = "Comprehensive student records, profile editing, and admissions";
+      }
       renderStudentsDirectory();
+      break;
+    case "manage-academics":
+      pageTitle.textContent = "Subjects & Student Marks";
+      pageSubtitle.textContent = "Manage curriculum subjects, internal/external marks & grades";
+      renderManageAcademics();
+      break;
+    case "itda-control":
+      pageTitle.textContent = "ITDA Website Control Studio";
+      pageSubtitle.textContent = "Customize colors, images, fonts, layout & highlighted toppers list";
+      renderItdaControlStudio();
       break;
     case "teacher-leaves":
       pageTitle.textContent = "Leave Applications";
@@ -597,8 +834,8 @@ function navigateTo(pageId) {
       renderStudentDashboard();
       break;
     case "student-subjects":
-      pageTitle.textContent = "Subject-Wise Breakdown";
-      pageSubtitle.textContent = "Class attendance and shortage risk by course";
+      pageTitle.textContent = "Subjects & Academic Marks";
+      pageSubtitle.textContent = "Your subject-wise attendance, internal/external marks & grades";
       renderStudentSubjects();
       break;
     case "student-calendar":
@@ -834,6 +1071,8 @@ function renderTeacherDashboard() {
       dashTableBody.appendChild(tr);
     });
   }
+
+  renderToppersSpotlight("teacherToppersGrid");
 }
 
 function handleRegisterDateChange() {
@@ -847,6 +1086,7 @@ function handleRegisterDateChange() {
 }
 
 function renderAttendanceRegister() {
+  renderAttendanceDelegationBanner();
   const tbody = document.getElementById("attendanceRegisterTbody");
   if (!tbody) return;
   tbody.innerHTML = "";
@@ -952,9 +1192,12 @@ function renderAttendanceRegister() {
 }
 
 function markStudentAttendance(rollNumber, status) {
-  // RBAC GUARD: Only Faculty and Admin can mark attendance
+  // RBAC GUARD: Faculty is authorized; ITDA Admin requires Faculty approval (teacher unavailable)
   if (!hasPermission("mark_attendance")) {
-    showRbacDenied("Mark Student Attendance", "Faculty / Administration");
+    const reqMsg = currentUser?.role === "admin"
+      ? "Faculty / Teacher Approval (Teacher unavailable at school)"
+      : "Faculty / Administration";
+    showRbacDenied("Mark Student Attendance", reqMsg);
     return;
   }
   if (!attendance[selectedRegisterDate]) {
@@ -966,6 +1209,13 @@ function markStudentAttendance(rollNumber, status) {
 }
 
 function bulkMarkAll(status) {
+  if (!hasPermission("mark_attendance")) {
+    const reqMsg = currentUser?.role === "admin"
+      ? "Faculty / Teacher Approval (Teacher unavailable at school)"
+      : "Faculty / Administration";
+    showRbacDenied("Bulk Mark Attendance", reqMsg);
+    return;
+  }
   if (!attendance[selectedRegisterDate]) {
     attendance[selectedRegisterDate] = {};
   }
@@ -984,6 +1234,13 @@ function bulkMarkAll(status) {
 }
 
 function resetCurrentDateAttendance() {
+  if (!hasPermission("mark_attendance")) {
+    const reqMsg = currentUser?.role === "admin"
+      ? "Faculty / Teacher Approval (Teacher unavailable at school)"
+      : "Faculty / Administration";
+    showRbacDenied("Reset Attendance Date", reqMsg);
+    return;
+  }
   if (!confirm(`Are you sure you want to clear all attendance marks for ${formatDateDisplay(selectedRegisterDate)}?`)) {
     return;
   }
@@ -998,21 +1255,48 @@ function resetCurrentDateAttendance() {
 // ========================================================
 function renderStudentsDirectory() {
   const tbody = document.getElementById("directoryTableTbody");
+  const thead = document.getElementById("directoryTableThead");
   if (!tbody) return;
   tbody.innerHTML = "";
 
+  const isStudentViewer = currentUser && currentUser.role === "student";
   const query = document.getElementById("directorySearchInput")?.value.trim().toLowerCase() || "";
   const sectionFilter = document.getElementById("directorySectionFilter")?.value || "ALL";
-  const sortBy = document.getElementById("directorySortSelect")?.value || "roll-asc";
+  let sortBy = document.getElementById("directorySortSelect")?.value || "roll-asc";
+  if (isStudentViewer && (sortBy === "percent-asc" || sortBy === "percent-desc")) {
+    sortBy = "roll-asc";
+  }
+
+  if (thead) {
+    thead.innerHTML = isStudentViewer
+      ? `<tr>
+          <th>ROLL</th>
+          <th>CLASSMATE NAME</th>
+          <th>CLASS &amp; SECTION</th>
+          <th style="text-align:center;">ACCESS</th>
+        </tr>`
+      : `<tr>
+          <th>ROLL</th>
+          <th>STUDENT NAME</th>
+          <th>CLASS &amp; SECTION</th>
+          <th>CONTACT &amp; VILLAGE</th>
+          <th>JOINING DATE</th>
+          <th>ATTENDANCE %</th>
+          <th style="text-align: center;">ACTIONS</th>
+        </tr>`;
+  }
 
   let list = [...students];
 
-  // Filtering
+  // Filtering (in student mode, restrict search to Roll # and Name only so private fields cannot be probed)
   list = list.filter(s => {
     if (sectionFilter !== "ALL" && s.section !== sectionFilter) return false;
     if (query) {
       const matchRoll = String(s.rollNumber).toLowerCase().includes(query);
       const matchName = String(s.name).toLowerCase().includes(query);
+      if (isStudentViewer) {
+        return matchRoll || matchName;
+      }
       const matchEmail = String(s.email || "").toLowerCase().includes(query);
       const matchFather = String(s.fatherName || "").toLowerCase().includes(query);
       const matchVillage = String(s.village || "").toLowerCase().includes(query);
@@ -1035,28 +1319,59 @@ function renderStudentsDirectory() {
     return 0;
   });
 
-  document.getElementById("directoryCountLabel").textContent = `Showing ${list.length} of ${students.length} students`;
+  document.getElementById("directoryCountLabel").textContent = isStudentViewer
+    ? `Showing ${list.length} of ${students.length} classmates (Names Only)`
+    : `Showing ${list.length} of ${students.length} students`;
 
   if (list.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:32px; color:var(--text-muted);">No student records found.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="${isStudentViewer ? 4 : 7}" style="text-align:center; padding:32px; color:var(--text-muted);">No student records found.</td></tr>`;
     return;
   }
 
   list.forEach(s => {
+    const tr = document.createElement("tr");
+
+    if (isStudentViewer) {
+      const isSelf = String(s.rollNumber) === String(currentUser.rollNumber);
+      if (isSelf) tr.style.background = "var(--success-light)";
+      tr.innerHTML = `
+        <td><b>#${escapeHtml(s.rollNumber)}</b></td>
+        <td>
+          <div class="student-meta-cell">
+            <div class="student-table-avatar">${isSelf && s.photo ? `<img src="${s.photo}" alt="${escapeHtml(s.name)}" class="student-avatar-img">` : escapeHtml(s.name.charAt(0))}</div>
+            <div>
+              <div class="student-table-name">${escapeHtml(s.name)}${isSelf ? ' <span class="badge badge-success" style="font-size:10px;">YOU</span>' : ''}</div>
+              ${isSelf ? `<div class="student-table-sub">${escapeHtml(s.email || 'Your Verified Account')}</div>` : ''}
+            </div>
+          </div>
+        </td>
+        <td>
+          <div>${escapeHtml(s.className || 'B.Tech CSE')}</div>
+          <span class="badge badge-subtle">${escapeHtml(s.section || 'Sec-A')}</span>
+        </td>
+        <td style="text-align:center;">
+          ${isSelf
+            ? `<button class="btn btn-sm btn-outline-success" onclick="openDossierModal('${escapeHtml(s.rollNumber)}')">👁 My Dossier</button>`
+            : `<span class="badge badge-subtle">🔒 Private</span>`}
+        </td>
+      `;
+      tbody.appendChild(tr);
+      return;
+    }
+
     const stat = getStudentAttendanceStats(s.rollNumber);
     let chipClass = "safe";
     if (stat.percentage < 65) chipClass = "danger";
     else if (stat.percentage < 75) chipClass = "warning";
 
-    const tr = document.createElement("tr");
     tr.innerHTML = `
       <td><b>#${s.rollNumber}</b></td>
       <td>
         <div class="student-meta-cell">
-          <div class="student-table-avatar">${s.name.charAt(0)}</div>
+          <div class="student-table-avatar">${s.photo ? `<img src="${s.photo}" alt="${escapeHtml(s.name)}" class="student-avatar-img">` : escapeHtml(s.name.charAt(0))}</div>
           <div>
-            <div class="student-table-name">${s.name}</div>
-            <div class="student-table-sub">${s.email || '—'}</div>
+            <div class="student-table-name">${escapeHtml(s.name)}${s.documentPdf ? ' <span title="PDF Document Attached">📄</span>' : ''}</div>
+            <div class="student-table-sub">${escapeHtml(s.email || '—')}</div>
           </div>
         </div>
       </td>
@@ -1106,16 +1421,22 @@ function openAdmissionModal() {
   document.getElementById("admissionRoll").value = String(nextRoll);
   document.getElementById("admissionJoiningDate").value = todayDateString();
   document.getElementById("admissionPassword").value = "student123";
+  resetStudentMediaDraft("admission");
 
   modal.showModal();
 }
 
 function closeAdmissionModal() {
+  stopStudentCamera("admission");
   document.getElementById("newStudentModal").close();
 }
 
 function handleSaveNewStudent(event) {
   event.preventDefault();
+  if (!hasPermission("add_student")) {
+    showRbacDenied("Enroll New Student", "Faculty / Administration");
+    return;
+  }
 
   const roll = document.getElementById("admissionRoll").value.trim();
   const name = document.getElementById("admissionName").value.trim();
@@ -1141,7 +1462,9 @@ function handleSaveNewStudent(event) {
     parentContact: document.getElementById("admissionParentPhone").value.trim(),
     aadhaar: document.getElementById("admissionAadhaar").value.trim() || `XXXX-XXXX-${String(1000 + Number(roll))}`,
     bankAccount: document.getElementById("admissionBank").value.trim() || `SBIN00${String(45600 + Number(roll))}`,
-    password: document.getElementById("admissionPassword").value.trim() || "student123"
+    password: document.getElementById("admissionPassword").value.trim() || "student123",
+    photo: studentMediaDraft.admission.photo || "",
+    documentPdf: studentMediaDraft.admission.documentPdf ? { ...studentMediaDraft.admission.documentPdf } : null
   };
 
   students.push(newStudent);
@@ -1190,17 +1513,23 @@ function openEditModal(rollNumber) {
   document.getElementById("editAadhaar").value = student.aadhaar || "";
   document.getElementById("editBank").value = student.bankAccount || "";
   document.getElementById("editPassword").value = student.password || "student123";
+  resetStudentMediaDraft("edit", student.photo || "", student.documentPdf || null);
 
   document.getElementById("editStudentModalSubtitle").textContent = `Editing records for ${student.name} (#${student.rollNumber})`;
   document.getElementById("editStudentModal").showModal();
 }
 
 function closeEditModal() {
+  stopStudentCamera("edit");
   document.getElementById("editStudentModal").close();
 }
 
 function handleSaveEditedStudent(event) {
   event.preventDefault();
+  if (!hasPermission("edit_student")) {
+    showRbacDenied("Edit Student Record", "Faculty / Administration");
+    return;
+  }
 
   const roll = document.getElementById("editOriginalRoll").value;
   const idx = students.findIndex(s => s.rollNumber === roll);
@@ -1219,6 +1548,8 @@ function handleSaveEditedStudent(event) {
   students[idx].aadhaar = document.getElementById("editAadhaar").value.trim();
   students[idx].bankAccount = document.getElementById("editBank").value.trim();
   students[idx].password = document.getElementById("editPassword").value.trim();
+  students[idx].photo = studentMediaDraft.edit.photo || "";
+  students[idx].documentPdf = studentMediaDraft.edit.documentPdf ? { ...studentMediaDraft.edit.documentPdf } : null;
 
   saveToStorage();
   closeEditModal();
@@ -1263,7 +1594,20 @@ function deleteStudent(rollNumber) {
 // STUDENT DOSSIER MODAL
 // ========================================================
 function openDossierModal(rollNumber) {
-  const student = students.find(s => s.rollNumber === rollNumber);
+  // RBAC ROLL-BASED GUARD: Students may only open their own roll dossier
+  if (currentUser && currentUser.role === "student" && String(rollNumber) !== String(currentUser.rollNumber)) {
+    showRbacDenied(
+      `View Private Student Dossier (Roll #${rollNumber})`,
+      `Faculty / Admin or Student Roll #${currentUser.rollNumber}`
+    );
+    return;
+  }
+  if (!currentUser || (!hasPermission("view_all_dossiers") && currentUser.role !== "student")) {
+    showRbacDenied("View Student Dossier", "Authenticated Faculty, Admin, or Own Student Roll");
+    return;
+  }
+
+  const student = students.find(s => String(s.rollNumber) === String(rollNumber));
   if (!student) return;
 
   const stat = getStudentAttendanceStats(rollNumber);
@@ -1308,15 +1652,23 @@ function openDossierModal(rollNumber) {
           <div class="profile-field-item"><label>Father / Guardian</label><span>${student.fatherName || '—'}</span></div>
           <div class="profile-field-item"><label>Parent Contact</label><span>${student.parentContact || '—'}</span></div>
           <div class="profile-field-item"><label>Hometown / Village</label><span>${student.village || '—'}</span></div>
-          <div class="profile-field-item"><label>Portal Password</label><span>${student.password || 'student123'}</span></div>
+          ${hasPermission("edit_student") ? `<div class="profile-field-item"><label>Portal Password</label><span>${student.password || 'student123'}</span></div>` : ''}
         </div>
       </div>
 
       <div>
-        <div class="modal-section-title">Attendance Metrics</div>
+        <div class="modal-section-title">Student Photo &amp; Attendance</div>
         <div style="text-align:center; padding:16px; background:var(--bg-subtle); border-radius:12px; margin-bottom:14px;">
+          ${student.photo ? `<div class="student-avatar-big" style="margin: 0 auto 10px;"><img src="${student.photo}" alt="${escapeHtml(student.name)}" class="student-avatar-img"></div>` : ''}
           <strong style="font-size:36px; color: ${stat.percentage >= 75 ? 'var(--success)' : 'var(--danger)'};">${stat.percentage}%</strong>
           <p style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">Cumulative Attendance Rate</p>
+          ${student.documentPdf ? `
+            <div style="margin-top:10px; padding-top:10px; border-top:1px dashed var(--border-light);">
+              <button type="button" class="btn btn-sm btn-outline" onclick="openStudentPdf('${escapeHtml(student.rollNumber)}')">
+                📄 View PDF (${escapeHtml(student.documentPdf.name || 'Document.pdf')})
+              </button>
+            </div>
+          ` : ''}
         </div>
 
         <div style="display:flex; flex-direction:column; gap:6px; font-size:12.5px; margin-bottom:14px;">
@@ -1374,24 +1726,26 @@ function renderTeacherLeaves(statusFilter = "ALL") {
     tr.innerHTML = `
       <td><b>${l.id}</b></td>
       <td>
-        <div class="student-table-name">${l.studentName}</div>
-        <div class="student-table-sub">Roll #${l.rollNumber}</div>
+        <div class="student-table-name">${escapeHtml(l.studentName)}</div>
+        <div class="student-table-sub">Roll #${escapeHtml(l.rollNumber)}${l.recipient ? ` • To: ${escapeHtml(l.recipient)}` : ''}</div>
       </td>
-      <td><span class="badge badge-subtle">${l.leaveType}</span></td>
+      <td><span class="badge badge-subtle">${escapeHtml(l.leaveType)}</span></td>
       <td>
         <div>${formatDateDisplay(l.fromDate)} to ${formatDateDisplay(l.toDate)}</div>
       </td>
       <td>
-        <div style="max-width: 280px; font-size:12px; line-height:1.4;">${l.reason}</div>
+        ${l.subject ? `<div style="font-weight:700; font-size:12px; margin-bottom:2px;">${escapeHtml(l.subject)}</div>` : ''}
+        <div style="max-width: 280px; font-size:12px; line-height:1.4;">${escapeHtml(l.reason)}</div>
       </td>
       <td>${statusBadge}</td>
       <td style="text-align: center;">
-        ${l.status === 'Pending' ? `
-          <div style="display:flex; gap:6px; justify-content:center;">
-            <button class="btn btn-sm btn-outline-success" onclick="decideLeave('${l.id}', 'Approved')">Approve</button>
-            <button class="btn btn-sm btn-outline-danger" onclick="decideLeave('${l.id}', 'Rejected')">Reject</button>
-          </div>
-        ` : `<span class="text-muted text-sm">${l.status}</span>`}
+        <div style="display:flex; gap:6px; justify-content:center; flex-wrap:wrap;">
+          <button type="button" class="btn btn-sm btn-outline" onclick="openLeaveLetterModal('${escapeHtml(l.id)}')" title="Read Full Student Leave Letter">📄 Read Letter</button>
+          ${l.status === 'Pending' ? `
+            <button type="button" class="btn btn-sm btn-outline-success" onclick="decideLeave('${escapeHtml(l.id)}', 'Approved')">Approve</button>
+            <button type="button" class="btn btn-sm btn-outline-danger" onclick="decideLeave('${escapeHtml(l.id)}', 'Rejected')">Reject</button>
+          ` : ''}
+        </div>
       </td>
     `;
     tbody.appendChild(tr);
@@ -1404,7 +1758,7 @@ function filterLeaveRequests(status, element) {
   renderTeacherLeaves(status);
 }
 
-function decideLeave(leaveId, decision) {
+function decideLeave(leaveId, decision, remark = "") {
   // RBAC GUARD: Only Faculty and Admin can approve or reject leaves
   if (!hasPermission("approve_leave")) {
     showRbacDenied("Approve / Reject Student Leaves", "Faculty / Administration");
@@ -1413,10 +1767,105 @@ function decideLeave(leaveId, decision) {
   const target = leaves.find(l => l.id === leaveId);
   if (!target) return;
   target.status = decision;
+  target.decidedBy = currentUser?.displayName || "Faculty / ITDA Admin";
+  target.decidedOn = formatDateDisplay(todayDateString());
+  if (remark) target.remark = remark;
   saveToStorage();
   updatePendingLeavesBadge();
   renderTeacherLeaves();
   toast(`Leave request ${leaveId} was ${decision.toLowerCase()}!`, "info");
+}
+
+function formatLeaveLetterForModal(l) {
+  if (l.letterText) return l.letterText;
+  const student = students.find(s => String(s.rollNumber) === String(l.rollNumber));
+  const classInfo = student ? `${student.className || "B.Tech CS"} (${student.section || "Section A"})` : "Academic Batch";
+  return `Date: ${formatDateDisplay(l.appliedOn || todayDateString())}\n` +
+    `To: ${l.recipient || "Class Faculty / APO (Education) / ITDA Admin"}, ITDA Paderu\n` +
+    `From: ${l.studentName} (Roll #${l.rollNumber} • ${classInfo})\n` +
+    `Category: ${l.leaveType}\n` +
+    `Subject: ${l.subject || `Leave Request (${l.leaveType})`}\n\n` +
+    `Respected Sir/Madam,\n` +
+    `${l.reason}\n\n` +
+    `Leave Period: ${formatDateDisplay(l.fromDate)} to ${formatDateDisplay(l.toDate)}\n` +
+    `Thanking you,\n` +
+    `${l.studentName} (Roll #${l.rollNumber})`;
+}
+
+function openLeaveLetterModal(leaveId) {
+  if (!currentUser || currentUser.role === "guest") {
+    showRbacDenied("Read Student Leave Letter", "Faculty, ITDA Admin, or Leave Owner");
+    return;
+  }
+  const target = leaves.find(l => String(l.id) === String(leaveId));
+  if (!target) return;
+
+  if (currentUser.role === "student" && String(target.rollNumber) !== String(currentUser.rollNumber)) {
+    showRbacDenied(`Read Leave Letter (${target.id})`, `Faculty / ITDA Admin or Roll #${currentUser.rollNumber}`);
+    return;
+  }
+
+  const modal = document.getElementById("leaveLetterModal");
+  const titleEl = document.getElementById("leaveLetterModalTitle");
+  const subEl = document.getElementById("leaveLetterModalSubtitle");
+  const metaBadge = document.getElementById("leaveLetterMetaBadge");
+  const statusBadge = document.getElementById("leaveLetterStatusBadge");
+  const bodyEl = document.getElementById("leaveLetterModalBody");
+  const reviewSec = document.getElementById("leaveLetterReviewSection");
+  const decisionWrap = document.getElementById("leaveLetterDecisionActions");
+  const remarkInput = document.getElementById("leaveDecisionRemarkInput");
+  const approveBtn = document.getElementById("leaveLetterApproveBtn");
+  const rejectBtn = document.getElementById("leaveLetterRejectBtn");
+
+  if (titleEl) titleEl.textContent = `Leave Letter — ${target.studentName} (Roll #${target.rollNumber})`;
+  if (subEl) subEl.textContent = target.subject || `${target.leaveType} • ${formatDateDisplay(target.fromDate)} to ${formatDateDisplay(target.toDate)}`;
+  if (metaBadge) metaBadge.textContent = `${target.id} • Applied: ${formatDateDisplay(target.appliedOn)}`;
+
+  if (statusBadge) {
+    if (target.status === "Approved") {
+      statusBadge.className = "badge badge-success";
+      statusBadge.textContent = "✓ Approved";
+    } else if (target.status === "Rejected") {
+      statusBadge.className = "badge badge-danger";
+      statusBadge.textContent = "✕ Rejected";
+    } else {
+      statusBadge.className = "badge badge-warning";
+      statusBadge.textContent = "Pending Review";
+    }
+  }
+
+  let letterDisplay = formatLeaveLetterForModal(target);
+  if (target.status !== "Pending") {
+    letterDisplay += `\n\n--- Review Decision ---\nStatus: ${target.status}`;
+    if (target.decidedBy) letterDisplay += ` by ${target.decidedBy}`;
+    if (target.decidedOn) letterDisplay += ` on ${target.decidedOn}`;
+    if (target.remark) letterDisplay += `\nRemark: ${target.remark}`;
+  }
+  if (bodyEl) bodyEl.textContent = letterDisplay;
+
+  const canDecide = hasPermission("approve_leave") && target.status === "Pending";
+  if (remarkInput) remarkInput.value = "";
+  reviewSec?.classList.toggle("hidden", !canDecide);
+  decisionWrap?.classList.toggle("hidden", !canDecide);
+
+  if (canDecide && approveBtn && rejectBtn) {
+    approveBtn.onclick = () => {
+      const rmk = remarkInput?.value.trim() || "";
+      decideLeave(target.id, "Approved", rmk);
+      closeLeaveLetterModal();
+    };
+    rejectBtn.onclick = () => {
+      const rmk = remarkInput?.value.trim() || "";
+      decideLeave(target.id, "Rejected", rmk);
+      closeLeaveLetterModal();
+    };
+  }
+
+  modal?.showModal();
+}
+
+function closeLeaveLetterModal() {
+  document.getElementById("leaveLetterModal")?.close();
 }
 
 // ========================================================
@@ -1482,6 +1931,10 @@ function renderTeacherAnalytics() {
 }
 
 function downloadShortageReport() {
+  if (!hasPermission("export_reports")) {
+    showRbacDenied("Export Defaulters CSV Report", "Faculty / Administration");
+    return;
+  }
   const rows = [["Roll Number", "Student Name", "Class", "Section", "Attendance %", "Classes Attended", "Classes Missed", "Parent Contact"]];
 
   students.forEach(s => {
@@ -1504,6 +1957,10 @@ function downloadShortageReport() {
 }
 
 function exportFullCSV() {
+  if (!hasPermission("export_reports")) {
+    showRbacDenied("Export Full Students Attendance CSV", "Faculty / Administration");
+    return;
+  }
   const rows = [
     ["Roll Number", "Student Name", "Class", "Section", "Joining Date", "Email", "Phone", "Father Name", "Parent Contact", "Hometown", "Total Marked Days", "Present Days", "Absent Days", "Attendance %", "Eligibility"]
   ];
@@ -1555,7 +2012,14 @@ function renderStudentDashboard() {
   const stat = getStudentAttendanceStats(roll);
 
   // Update Hero Banner
-  document.getElementById("studentHeroAvatar").textContent = s.name.charAt(0);
+  const heroAvatar = document.getElementById("studentHeroAvatar");
+  if (heroAvatar) {
+    if (s.photo) {
+      heroAvatar.innerHTML = `<img src="${s.photo}" alt="${escapeHtml(s.name)}" class="student-avatar-img">`;
+    } else {
+      heroAvatar.textContent = s.name.charAt(0);
+    }
+  }
   document.getElementById("studentHeroName").textContent = s.name;
   document.getElementById("studentHeroRoll").textContent = s.rollNumber;
   document.getElementById("studentHeroClass").textContent = s.className || "B.Tech Computer Science";
@@ -1628,7 +2092,8 @@ function renderStudentDashboard() {
     });
   }
 
-  // Populate Enrolled Classmates Attendance Roster (All 46 Students)
+  // Highlighted Toppers Spotlight & Classmates Roster (Names Only)
+  renderToppersSpotlight("studentToppersGrid");
   populateStudentClassmatesTable();
 }
 
@@ -1638,35 +2103,38 @@ function renderStudentSubjects() {
   const stat = getStudentAttendanceStats(roll);
 
   const container = document.getElementById("studentSubjectsGrid");
+  const summaryBar = document.getElementById("studentMarksSummaryBar");
   if (!container) return;
   container.innerHTML = "";
 
-  // Academic subjects curriculum
-  const subjects = [
-    { code: "CS-301", title: "Data Structures & Algorithms", faculty: "Dr. K. Srinivas", variance: 4 },
-    { code: "CS-302", title: "Database Management Systems", faculty: "Prof. Ananya Sen", variance: -2 },
-    { code: "CS-303", title: "Computer Networks & Protocols", faculty: "Dr. P. Ramesh", variance: 1 },
-    { code: "CS-304", title: "Operating Systems & Linux", faculty: "Prof. S. Verma", variance: -5 },
-    { code: "CS-305", title: "Software Engineering & Agile", faculty: "Dr. M. Lakshmi", variance: 3 },
-    { code: "CS-306", title: "Full-Stack Web Development Lab", faculty: "Prof. T. Reddy", variance: 6 }
-  ];
+  const activeSubjects = subjects.length > 0 ? subjects : [];
+  let totalObtained = 0;
+  let totalMax = 0;
 
-  subjects.forEach(sub => {
-    // Calculate subject specific percentage with realistic minor subject variance
-    const subPct = Math.min(100, Math.max(45, stat.percentage + sub.variance));
-    const classesHeld = Math.max(14, stat.totalDays + (sub.code === 'CS-306' ? -4 : 2));
+  activeSubjects.forEach((sub, idx) => {
+    const variance = sub.variance ?? ((idx % 2 === 0 ? 3 : -2));
+    const subPct = Math.min(100, Math.max(45, stat.percentage + variance));
+    const classesHeld = Math.max(14, stat.totalDays + (idx % 3 === 0 ? -2 : 2));
     const classesAttended = Math.round((subPct / 100) * classesHeld);
     const isSafe = subPct >= 75;
+
+    const studentMark = (marks[roll] && marks[roll][sub.code]) || { internal: 22, external: 54 };
+    const maxMarks = Number(sub.maxMarks) || 100;
+    const obtained = Math.min(maxMarks, (Number(studentMark.internal) || 0) + (Number(studentMark.external) || 0));
+    const markPct = Math.round((obtained / maxMarks) * 100);
+    const grade = computeGradeFromPercent(markPct);
+    totalObtained += obtained;
+    totalMax += maxMarks;
 
     const card = document.createElement("div");
     card.className = "subject-card";
     card.innerHTML = `
       <div class="subject-header">
         <div>
-          <h4>${sub.title}</h4>
-          <span>${sub.code} • Faculty: ${sub.faculty}</span>
+          <h4>${escapeHtml(sub.title)}</h4>
+          <span>${escapeHtml(sub.code)} • Faculty: ${escapeHtml(sub.faculty)}</span>
         </div>
-        <span class="percent-chip ${isSafe ? 'safe' : 'danger'}">${subPct}%</span>
+        <span class="percent-chip ${isSafe ? 'safe' : 'danger'}">${subPct}% Att.</span>
       </div>
 
       <div class="subject-progress-box">
@@ -1680,9 +2148,19 @@ function renderStudentSubjects() {
           <span style="width: ${subPct}%; background: ${isSafe ? 'var(--success)' : 'var(--danger)'};"></span>
         </div>
       </div>
+
+      <div style="margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--border-light); display:flex; justify-content:space-between; align-items:center; font-size:12px;">
+        <span>Marks: <b>${obtained} / ${maxMarks}</b> <span class="text-muted">(Int: ${studentMark.internal} + Ext: ${studentMark.external})</span></span>
+        <span class="badge ${markPct >= 40 ? 'badge-success' : 'badge-danger'}">Grade: ${grade}</span>
+      </div>
     `;
     container.appendChild(card);
   });
+
+  if (summaryBar && totalMax > 0) {
+    const overallPct = Math.round((totalObtained / totalMax) * 100);
+    summaryBar.textContent = `Marks: ${totalObtained}/${totalMax} (${overallPct}% • Grade ${computeGradeFromPercent(overallPct)})`;
+  }
 }
 
 function renderStudentCalendar() {
@@ -1780,20 +2258,53 @@ function renderStudentLeaves() {
     card.className = "leave-request-card";
     card.innerHTML = `
       <div class="leave-request-head">
-        <span class="badge badge-subtle">${l.leaveType}</span>
+        <span class="badge badge-subtle">${escapeHtml(l.leaveType)}</span>
         ${badge}
       </div>
-      <p style="font-size:13px; font-weight:700; margin-bottom:4px;">${formatDateDisplay(l.fromDate)} → ${formatDateDisplay(l.toDate)}</p>
-      <p style="font-size:12px; color:var(--text-muted);">${l.reason}</p>
+      ${l.subject ? `<p style="font-size:13px; font-weight:800; color:var(--text-main); margin-bottom:2px;">${escapeHtml(l.subject)}</p>` : ''}
+      ${l.recipient ? `<p style="font-size:11px; color:var(--primary); font-weight:600; margin-bottom:4px;">To: ${escapeHtml(l.recipient)}</p>` : ''}
+      <p style="font-size:12.5px; font-weight:700; margin-bottom:4px;">${formatDateDisplay(l.fromDate)} → ${formatDateDisplay(l.toDate)}</p>
+      <p style="font-size:12px; color:var(--text-muted); margin-bottom:8px;">${escapeHtml(l.reason)}</p>
+      ${l.remark ? `<p style="font-size:11.5px; color:var(--primary); margin-bottom:8px;"><b>Review Remark:</b> ${escapeHtml(l.remark)}</p>` : ''}
+      <button type="button" class="btn btn-sm btn-outline" onclick="openLeaveLetterModal('${escapeHtml(l.id)}')">📄 Read My Leave Letter</button>
     `;
     container.appendChild(card);
   });
+}
+
+function buildLeaveLetterText() {
+  const recipient = document.getElementById("leaveRecipientSelect")?.value || "Class Faculty / APO (Education)";
+  const subject = document.getElementById("leaveSubjectInput")?.value.trim() || "Request for Leave Approval";
+  const type = document.getElementById("leaveTypeSelect")?.value || "Medical / Health";
+  const fromDate = document.getElementById("leaveFromDate")?.value || todayDateString();
+  const toDate = document.getElementById("leaveToDate")?.value || fromDate;
+  const reason = document.getElementById("leaveReasonInput")?.value.trim() || "Kindly grant me leave for the above dates.";
+
+  return `Date: ${formatDateDisplay(todayDateString())}\n` +
+    `To: ${recipient}, ITDA Paderu\n` +
+    `From: ${currentUser?.displayName || "Student"} (Roll #${currentUser?.rollNumber || "—"})\n` +
+    `Category: ${type}\n` +
+    `Subject: ${subject}\n\n` +
+    `Respected Sir/Madam,\n` +
+    `${reason}\n\n` +
+    `Leave Period: ${formatDateDisplay(fromDate)} to ${formatDateDisplay(toDate)}\n` +
+    `Thanking you,\n${currentUser?.displayName || "Student"} (Roll #${currentUser?.rollNumber || "—"})`;
+}
+
+function previewLeaveLetter() {
+  if (!currentUser || currentUser.role !== "student") return;
+  const box = document.getElementById("leaveLetterPreviewBox");
+  if (!box) return;
+  box.textContent = buildLeaveLetterText();
+  box.classList.remove("hidden");
 }
 
 function handleApplyLeave(event) {
   event.preventDefault();
   if (!currentUser || currentUser.role !== "student") return;
 
+  const recipient = document.getElementById("leaveRecipientSelect")?.value || "Class Faculty / APO (Education)";
+  const subject = document.getElementById("leaveSubjectInput")?.value.trim() || "Leave Request Letter";
   const fromDate = document.getElementById("leaveFromDate").value;
   const toDate = document.getElementById("leaveToDate").value;
   const type = document.getElementById("leaveTypeSelect").value;
@@ -1808,10 +2319,13 @@ function handleApplyLeave(event) {
     id: `LR-${Math.floor(100 + Math.random() * 900)}`,
     rollNumber: currentUser.rollNumber,
     studentName: currentUser.displayName,
+    recipient,
+    subject,
     leaveType: type,
     fromDate: fromDate,
     toDate: toDate,
     reason: reason,
+    letterText: buildLeaveLetterText(),
     status: "Pending",
     appliedOn: todayDateString()
   };
@@ -1820,8 +2334,9 @@ function handleApplyLeave(event) {
   saveToStorage();
   updatePendingLeavesBadge();
   document.getElementById("applyLeaveForm").reset();
+  document.getElementById("leaveLetterPreviewBox")?.classList.add("hidden");
   renderStudentLeaves();
-  toast("Leave application submitted successfully for faculty review!", "success");
+  toast("Leave letter pushed to Faculty / ITDA Admin queue!", "success");
 }
 
 function renderStudentProfile() {
@@ -1853,9 +2368,16 @@ function renderStudentProfile() {
     </div>
 
     <div style="background:var(--bg-subtle); padding:20px; border-radius:12px; border:1px solid var(--border-light); text-align:center;">
-      <div class="student-avatar-big" style="margin: 0 auto 12px; background:var(--primary); color:white;">${s.name.charAt(0)}</div>
-      <h3 style="font-size:16px;">${s.name}</h3>
+      <div class="student-avatar-big" style="margin: 0 auto 12px; background:var(--primary); color:white;">${s.photo ? `<img src="${s.photo}" alt="${escapeHtml(s.name)}" class="student-avatar-img">` : escapeHtml(s.name.charAt(0))}</div>
+      <h3 style="font-size:16px;">${escapeHtml(s.name)}</h3>
       <p style="font-size:12px; color:var(--text-muted); margin-bottom:16px;">Verified Student Badge</p>
+      ${s.documentPdf ? `
+        <div style="margin-bottom:14px;">
+          <button type="button" class="btn btn-sm btn-outline" onclick="openStudentPdf('${escapeHtml(s.rollNumber)}')">
+            📄 View Attached PDF
+          </button>
+        </div>
+      ` : ''}
 
       <div style="padding:14px; background:white; border-radius:10px; margin-bottom:14px; border:1px solid var(--border-light);">
         <span style="font-size:11px; text-transform:uppercase; color:var(--text-muted);">Overall Attendance</span>
@@ -1881,21 +2403,30 @@ function switchDirectoryView(viewMode) {
   currentDirectoryView = viewMode;
   const btnOfficers = document.getElementById("btnViewOfficers");
   const btnSachi = document.getElementById("btnViewSachivalayam");
+  const btnUpdates = document.getElementById("btnViewUpdates");
   const officersGrid = document.getElementById("asrOfficersDirectoryGrid");
   const sachiGrid = document.getElementById("asrSachivalayamDirectoryGrid");
+  const updatesGrid = document.getElementById("asrUpdatesDirectoryGrid");
   const levelTabsWrap = document.getElementById("dirLevelTabsWrap");
+
+  btnOfficers?.classList.remove("active");
+  btnSachi?.classList.remove("active");
+  btnUpdates?.classList.remove("active");
+  officersGrid?.classList.add("hidden");
+  sachiGrid?.classList.add("hidden");
+  updatesGrid?.classList.add("hidden");
 
   if (viewMode === "officers") {
     btnOfficers?.classList.add("active");
-    btnSachi?.classList.remove("active");
     officersGrid?.classList.remove("hidden");
-    sachiGrid?.classList.add("hidden");
     if (levelTabsWrap) levelTabsWrap.style.display = "flex";
-  } else {
-    btnOfficers?.classList.remove("active");
+  } else if (viewMode === "sachivalayam") {
     btnSachi?.classList.add("active");
-    officersGrid?.classList.add("hidden");
     sachiGrid?.classList.remove("hidden");
+    if (levelTabsWrap) levelTabsWrap.style.display = "none";
+  } else {
+    btnUpdates?.classList.add("active");
+    updatesGrid?.classList.remove("hidden");
     if (levelTabsWrap) levelTabsWrap.style.display = "none";
   }
   renderAsrDirectory();
@@ -1904,6 +2435,8 @@ function switchDirectoryView(viewMode) {
 function renderAsrDirectory() {
   const officersContainer = document.getElementById("asrOfficersDirectoryGrid");
   const sachiContainer = document.getElementById("asrSachivalayamDirectoryGrid");
+  const updatesContainer = document.getElementById("asrUpdatesDirectoryGrid");
+  const isAdmin = hasPermission("manage_officers");
 
   const query = document.getElementById("dirSearchInput")?.value.trim().toLowerCase() || "";
   const mandalFilter = document.getElementById("dirMandalSelect")?.value || "ALL";
@@ -1919,6 +2452,9 @@ function renderAsrDirectory() {
   const totalVillagesCount = asrSachivalayams.reduce((acc, s) => acc + (s.mappedVillages ? s.mappedVillages.length : 0), 0);
   const totalVillagesBadge = document.getElementById("dirTotalVillagesCount");
   if (totalVillagesBadge) totalVillagesBadge.textContent = totalVillagesCount;
+
+  const totalUpdatesBadge = document.getElementById("dirTotalUpdatesCount");
+  if (totalUpdatesBadge) totalUpdatesBadge.textContent = dirUpdates.length;
 
   const totalAllBadge = document.getElementById("dirCountAll");
   if (totalAllBadge) totalAllBadge.textContent = asrOfficers.length;
@@ -2018,6 +2554,19 @@ function renderAsrDirectory() {
   const visibleVillagesBadge = document.getElementById("dirVisibleVillagesCount");
   if (visibleVillagesBadge) visibleVillagesBadge.textContent = visibleVillagesCount;
 
+  const filteredUpdates = dirUpdates.filter(u => {
+    if (mandalFilter !== "ALL" && u.mandal && u.mandal !== "All 11 Agency Mandals" && u.mandal !== mandalFilter) {
+      return false;
+    }
+    if (query) {
+      const hay = `${u.title || ""} ${u.description || ""} ${u.mandal || ""} ${u.format || ""}`.toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
+    return true;
+  });
+  const visibleUpdatesBadge = document.getElementById("dirVisibleUpdatesCount");
+  if (visibleUpdatesBadge) visibleUpdatesBadge.textContent = filteredUpdates.length;
+
   // 3. RENDER OFFICERS VIEW
   if (officersContainer) {
     officersContainer.innerHTML = "";
@@ -2035,45 +2584,55 @@ function renderAsrDirectory() {
         card.className = "officer-card";
 
         let badgeClass = "badge-level-" + (officer.level.includes("Village") ? "Village" : officer.level);
+        const safeId = escapeHtml(officer.id);
 
         card.innerHTML = `
           <div class="officer-card-head">
-            <div class="officer-name-box">
-              <h3>${officer.name}</h3>
-              <span class="officer-desig">${officer.designation}</span>
-              <span class="officer-dept">${officer.department}</span>
+            <div style="display:flex; gap:10px; align-items:flex-start;">
+              ${officer.photo ? `<img src="${officer.photo}" alt="${escapeHtml(officer.name)}" class="officer-avatar-sm">` : ''}
+              <div class="officer-name-box">
+                <h3>${escapeHtml(officer.name)}</h3>
+                <span class="officer-desig">${escapeHtml(officer.designation)}</span>
+                <span class="officer-dept">${escapeHtml(officer.department)}</span>
+              </div>
             </div>
-            <span class="officer-level-badge ${badgeClass}">${officer.level}</span>
+            <span class="officer-level-badge ${badgeClass}">${escapeHtml(officer.level)}</span>
           </div>
 
           <div class="officer-detail-row">
             <div class="detail-line">
               <strong>Mandal:</strong>
-              <span style="font-weight:700; color:var(--text-main);">${officer.mandal || "District HQ"}</span>
+              <span style="font-weight:700; color:var(--text-main);">${escapeHtml(officer.mandal || "District HQ")}</span>
             </div>
             <div class="detail-line">
               <strong>Jurisdiction:</strong>
-              <span>${officer.jurisdiction}</span>
+              <span>${escapeHtml(officer.jurisdiction)}</span>
             </div>
             <div class="detail-line">
               <strong>Office:</strong>
-              <span>${officer.officeLocation}</span>
+              <span>${escapeHtml(officer.officeLocation)}</span>
             </div>
           </div>
 
           <div class="officer-contact-bar">
             <a href="tel:${(officer.mobile || officer.phone || '').replace(/[^0-9+]/g, '')}" class="btn-contact btn-call" title="Call Official Contact">
-              <span>📞 ${officer.mobile || officer.phone}</span>
+              <span>📞 ${escapeHtml(officer.mobile || officer.phone)}</span>
             </a>
-            <a href="mailto:${officer.email || ''}" class="btn-contact btn-email" title="Send Official Email">
-              <span>✉️ ${officer.email || 'N/A'}</span>
+            <a href="mailto:${escapeHtml(officer.email || '')}" class="btn-contact btn-email" title="Send Official Email">
+              <span>✉️ ${escapeHtml(officer.email || 'N/A')}</span>
             </a>
           </div>
 
           <div class="officer-work-box">
             <strong>Mandate & Key Responsibilities in 2026:</strong>
-            <p>${officer.workIn2026}</p>
+            <p>${escapeHtml(officer.workIn2026)}</p>
           </div>
+          ${isAdmin ? `
+            <div class="officer-admin-actions">
+              <button type="button" class="btn btn-sm btn-outline" onclick="openOfficerModal('${safeId}')">✏️ Edit Officer</button>
+              <button type="button" class="btn btn-sm btn-ghost-danger" onclick="deleteOfficer('${safeId}')">🗑 Remove</button>
+            </div>
+          ` : ''}
         `;
 
         officersContainer.appendChild(card);
@@ -2096,23 +2655,24 @@ function renderAsrDirectory() {
       filteredSachi.forEach(s => {
         const card = document.createElement("div");
         card.className = "sachivalayam-card";
+        const safeCode = escapeHtml(s.code);
 
         // Render mapped villages tags
-        const villageTagsHtml = s.mappedVillages.map(v => {
-          const isHQ = v.toLowerCase() === s.headquarter.toLowerCase();
+        const villageTagsHtml = (s.mappedVillages || []).map(v => {
+          const isHQ = v.toLowerCase() === (s.headquarter || "").toLowerCase();
           const isMatch = query && v.toLowerCase().includes(query);
-          return `<span class="village-tag ${isHQ ? 'village-tag-hq' : ''} ${isMatch ? 'highlight' : ''}" title="${isHQ ? 'Headquarter Village' : 'Mapped Tribal Habitation'}">🏡 ${v}${isHQ ? ' (HQ)' : ''}</span>`;
+          return `<span class="village-tag ${isHQ ? 'village-tag-hq' : ''} ${isMatch ? 'highlight' : ''}" title="${isHQ ? 'Headquarter Village' : 'Mapped Tribal Habitation'}">🏡 ${escapeHtml(v)}${isHQ ? ' (HQ)' : ''}${isAdmin ? `<button type="button" class="village-tag-remove" onclick="removeVillageFromSachivalayam('${safeCode}', '${escapeHtml(v)}')" title="Remove Village">×</button>` : ''}</span>`;
         }).join('');
 
         card.innerHTML = `
           <div class="sachi-card-head">
             <div class="sachi-title-box">
-              <h3>🏛️ ${s.name}</h3>
+              <h3>🏛️ ${escapeHtml(s.name)}</h3>
               <div class="sachi-meta-row">
-                <span class="sachi-code-badge">${s.code}</span>
-                <span class="sachi-mandal-badge">📍 ${s.mandal} Mandal</span>
-                <span class="sachi-hq-badge">HQ: ${s.headquarter}</span>
-                <span class="sachi-pop-badge">👥 Pop: ${s.population} (${s.households} Families)</span>
+                <span class="sachi-code-badge">${safeCode}</span>
+                <span class="sachi-mandal-badge">📍 ${escapeHtml(s.mandal)} Mandal</span>
+                <span class="sachi-hq-badge">HQ: ${escapeHtml(s.headquarter)}</span>
+                <span class="sachi-pop-badge">👥 Pop: ${escapeHtml(s.population)} (${escapeHtml(s.households)} Families)</span>
               </div>
             </div>
           </div>
@@ -2120,7 +2680,7 @@ function renderAsrDirectory() {
           <!-- Mapped Villages & Tribal Habitations -->
           <div class="mapped-villages-box">
             <div class="mapped-villages-title">
-              <span>🗺️ Mapped Villages & Tribal Habitations (${s.mappedVillages.length} Villages):</span>
+              <span>🗺️ Mapped Villages &amp; Tribal Habitations (${(s.mappedVillages || []).length} Villages):</span>
             </div>
             <div class="village-tags-wrap">
               ${villageTagsHtml}
@@ -2135,11 +2695,11 @@ function renderAsrDirectory() {
               <div class="sachi-officer-pill">
                 <div class="sachi-officer-info">
                   <span class="sachi-officer-role">🎓 Welfare & Education Assistant (W&ED)</span>
-                  <span class="sachi-officer-name">${s.wed?.name || "Vacant"}</span>
-                  <span class="sachi-officer-desc">${s.wed?.role || ""}</span>
+                  <span class="sachi-officer-name">${escapeHtml(s.wed?.name || "Vacant")}</span>
+                  <span class="sachi-officer-desc">${escapeHtml(s.wed?.role || "")}</span>
                 </div>
                 <a href="tel:${(s.wed?.phone || '').replace(/[^0-9+]/g, '')}" class="sachi-officer-call" title="Call Welfare & Education Assistant">
-                  <span>📞 ${s.wed?.phone || 'N/A'}</span>
+                  <span>📞 ${escapeHtml(s.wed?.phone || 'N/A')}</span>
                 </a>
               </div>
 
@@ -2147,11 +2707,11 @@ function renderAsrDirectory() {
               <div class="sachi-officer-pill">
                 <div class="sachi-officer-info">
                   <span class="sachi-officer-role" style="color:#2563eb;">🏛️ Panchayat Secretary</span>
-                  <span class="sachi-officer-name">${s.ps?.name || "Vacant"}</span>
-                  <span class="sachi-officer-desc">${s.ps?.role || ""}</span>
+                  <span class="sachi-officer-name">${escapeHtml(s.ps?.name || "Vacant")}</span>
+                  <span class="sachi-officer-desc">${escapeHtml(s.ps?.role || "")}</span>
                 </div>
                 <a href="tel:${(s.ps?.phone || '').replace(/[^0-9+]/g, '')}" class="sachi-officer-call" title="Call Panchayat Secretary">
-                  <span>📞 ${s.ps?.phone || 'N/A'}</span>
+                  <span>📞 ${escapeHtml(s.ps?.phone || 'N/A')}</span>
                 </a>
               </div>
 
@@ -2159,11 +2719,11 @@ function renderAsrDirectory() {
               <div class="sachi-officer-pill">
                 <div class="sachi-officer-info">
                   <span class="sachi-officer-role" style="color:#b45309;">📜 Village Revenue Officer (VRO)</span>
-                  <span class="sachi-officer-name">${s.vro?.name || "Vacant"}</span>
-                  <span class="sachi-officer-desc">${s.vro?.role || ""}</span>
+                  <span class="sachi-officer-name">${escapeHtml(s.vro?.name || "Vacant")}</span>
+                  <span class="sachi-officer-desc">${escapeHtml(s.vro?.role || "")}</span>
                 </div>
                 <a href="tel:${(s.vro?.phone || '').replace(/[^0-9+]/g, '')}" class="sachi-officer-call" title="Call VRO">
-                  <span>📞 ${s.vro?.phone || 'N/A'}</span>
+                  <span>📞 ${escapeHtml(s.vro?.phone || 'N/A')}</span>
                 </a>
               </div>
 
@@ -2171,11 +2731,11 @@ function renderAsrDirectory() {
               <div class="sachi-officer-pill">
                 <div class="sachi-officer-info">
                   <span class="sachi-officer-role" style="color:#dc2626;">💉 Village Clinic ANM & Health Worker</span>
-                  <span class="sachi-officer-name">${s.anm?.name || "Vacant"}</span>
-                  <span class="sachi-officer-desc">${s.anm?.role || ""}</span>
+                  <span class="sachi-officer-name">${escapeHtml(s.anm?.name || "Vacant")}</span>
+                  <span class="sachi-officer-desc">${escapeHtml(s.anm?.role || "")}</span>
                 </div>
                 <a href="tel:${(s.anm?.phone || '').replace(/[^0-9+]/g, '')}" class="sachi-officer-call" title="Call ANM">
-                  <span>📞 ${s.anm?.phone || 'N/A'}</span>
+                  <span>📞 ${escapeHtml(s.anm?.phone || 'N/A')}</span>
                 </a>
               </div>
 
@@ -2183,20 +2743,33 @@ function renderAsrDirectory() {
               <div class="sachi-officer-pill">
                 <div class="sachi-officer-info">
                   <span class="sachi-officer-role" style="color:#7c3aed;">🛡️ Mahila Police / Women Protection</span>
-                  <span class="sachi-officer-name">${s.mahilaPolice?.name || "Vacant"}</span>
-                  <span class="sachi-officer-desc">${s.mahilaPolice?.role || ""}</span>
+                  <span class="sachi-officer-name">${escapeHtml(s.mahilaPolice?.name || "Vacant")}</span>
+                  <span class="sachi-officer-desc">${escapeHtml(s.mahilaPolice?.role || "")}</span>
                 </div>
                 <a href="tel:${(s.mahilaPolice?.phone || '').replace(/[^0-9+]/g, '')}" class="sachi-officer-call" title="Call Mahila Police">
-                  <span>📞 ${s.mahilaPolice?.phone || 'N/A'}</span>
+                  <span>📞 ${escapeHtml(s.mahilaPolice?.phone || 'N/A')}</span>
                 </a>
               </div>
             </div>
           </div>
+
+          ${isAdmin ? `
+            <div class="sachi-admin-actions">
+              <button type="button" class="btn btn-sm btn-outline-success" onclick="quickAddVillageToSachivalayam('${safeCode}')">+ Add Village</button>
+              <button type="button" class="btn btn-sm btn-outline" onclick="openSachivalayamModal('${safeCode}')">✏️ Edit Cluster &amp; Villages</button>
+              <button type="button" class="btn btn-sm btn-ghost-danger" onclick="deleteSachivalayam('${safeCode}')">🗑 Delete</button>
+            </div>
+          ` : ''}
         `;
 
         sachiContainer.appendChild(card);
       });
     }
+  }
+
+  // 5. RENDER OFFICIAL UPDATES & MEDIA FEED (VIDEO, IMAGE, LINK, NOTICE)
+  if (updatesContainer) {
+    renderDirectoryUpdatesGrid(updatesContainer, filteredUpdates, isAdmin);
   }
 }
 
@@ -6849,26 +7422,16 @@ function getFallbackAsrSachivalayams() {
 
 
 function openPublicDirectory() {
+  currentUser = {
+    role: "guest",
+    username: "guest",
+    displayName: "Public Citizen / Guest",
+    designation: "ASR District Administration (2026)"
+  };
+  saveToStorage();
   document.getElementById("loginPage")?.classList.add("hidden");
   document.getElementById("appContainer")?.classList.remove("hidden");
-  
-  // Set up public guest shell
-  const teacherNav = document.getElementById("teacherNav");
-  const studentNav = document.getElementById("studentNav");
-  if (teacherNav) teacherNav.classList.add("hidden");
-  if (studentNav) studentNav.classList.remove("hidden");
-
-  const sidebarRolePill = document.getElementById("sidebarRolePill");
-  if (sidebarRolePill) sidebarRolePill.textContent = "Public Access";
-  const sidebarAvatar = document.getElementById("sidebarAvatar");
-  if (sidebarAvatar) sidebarAvatar.textContent = "🏛️";
-  const sidebarUserName = document.getElementById("sidebarUserName");
-  if (sidebarUserName) sidebarUserName.textContent = "Public Citizen / Guest";
-  const sidebarUserSub = document.getElementById("sidebarUserSub");
-  if (sidebarUserSub) sidebarUserSub.textContent = "ASR District Administration (2026)";
-  const topbarRoleBadge = document.getElementById("roleBadgeText");
-  if (topbarRoleBadge) topbarRoleBadge.textContent = "Public Directory";
-
+  setupUserShell();
   navigateTo("asr-directory");
 }
 
@@ -7662,89 +8225,220 @@ function getFallbackStudents() {
 
 
 // ========================================================
-// UNIFIED PORTAL MODE SWITCHING & QUICK STUDENT SWITCHER
+// UNIFIED PORTAL MODE SWITCHING (AUTHENTICATION-GATED RBAC)
 // ========================================================
 function switchPortalMode(role) {
-  const modeFac = document.getElementById("modeFaculty");
-  const modeStud = document.getElementById("modeStudent");
-  const modeAdm = document.getElementById("modeAdmin");
-  const topbarRollWrap = document.getElementById("topbarRollWrap");
-  const topbarStudentSelect = document.getElementById("topbarStudentSelect");
-  const sidebarRbacLabel = document.getElementById("sidebarRbacRoleLabel");
-  const topbarRbacBadge = document.getElementById("topbarRbacBadge");
-
-  modeFac?.classList.remove("active");
-  modeStud?.classList.remove("active");
-  modeAdm?.classList.remove("active");
-
-  if (role === "teacher") {
-    currentUser = {
-      role: "teacher",
-      username: "teacher",
-      displayName: "Prof. R. V. Sharma",
-      designation: "APO (Education) • ITDA Paderu"
-    };
-    modeFac?.classList.add("active");
-    if (topbarRollWrap) topbarRollWrap.style.display = "none";
-    if (sidebarRbacLabel) sidebarRbacLabel.textContent = "RBAC: Faculty";
-    if (topbarRbacBadge) topbarRbacBadge.textContent = "Role: Faculty";
-    saveToStorage();
+  // If already authenticated in the requested role, keep active session
+  if (currentUser && currentUser.role === role) {
     setupUserShell();
-    navigateTo("teacher-dashboard");
-    toast("Switched to Faculty / Teacher Mode (Full Attendance Authority)", "info");
-  } else if (role === "admin") {
-    currentUser = {
-      role: "admin",
-      username: "admin",
-      displayName: "Project Officer (PO - IAS Cadre)",
-      designation: "ITDA Paderu • ASR District Administration"
-    };
-    modeAdm?.classList.add("active");
-    if (topbarRollWrap) topbarRollWrap.style.display = "none";
-    if (sidebarRbacLabel) sidebarRbacLabel.textContent = "RBAC: ITDA Admin";
-    if (topbarRbacBadge) topbarRbacBadge.textContent = "Role: ITDA Admin";
-    saveToStorage();
-    setupUserShell();
-    navigateTo("teacher-dashboard");
-    toast("Switched to ITDA District Administration Mode (Full Audit Oversight)", "info");
-  } else {
-    // Default to student 1 or existing roll
-    const defaultStudent = students[0] || getFallbackStudents()[0];
-    currentUser = {
-      role: "student",
-      rollNumber: defaultStudent.rollNumber,
-      displayName: defaultStudent.name,
-      studentData: defaultStudent
-    };
-    modeStud?.classList.add("active");
-    if (topbarRollWrap) topbarRollWrap.style.display = "inline-flex";
-    if (topbarStudentSelect) {
-      topbarStudentSelect.value = defaultStudent.rollNumber;
+    if (role === "teacher" || role === "admin") {
+      navigateTo("teacher-dashboard");
+      toast(`Already authenticated as ${currentUser.displayName} (${role === "admin" ? "ITDA Admin" : "Faculty"}).`, "info");
+    } else if (role === "student") {
+      navigateTo("student-dashboard");
+      toast(`Already authenticated as Student Roll #${currentUser.rollNumber}.`, "info");
     }
-    if (sidebarRbacLabel) sidebarRbacLabel.textContent = "RBAC: Student #" + defaultStudent.rollNumber;
-    if (topbarRbacBadge) topbarRbacBadge.textContent = "Roll #" + defaultStudent.rollNumber;
-    saveToStorage();
-    setupUserShell();
-    navigateTo("student-dashboard");
-    toast("Activated Student Roll-Based Access: #" + defaultStudent.rollNumber + " " + defaultStudent.name, "info");
+    return;
   }
+
+  // Require credential authentication before switching to a different role
+  openRoleAuthModal(role);
 }
 
 function switchToSpecificStudent(rollNumber) {
   if (!rollNumber) return;
-  const found = students.find(s => String(s.rollNumber) === String(rollNumber));
-  if (!found) return;
+  if (currentUser && currentUser.role === "student" && String(currentUser.rollNumber) === String(rollNumber)) {
+    return;
+  }
+  openRoleAuthModal("student", rollNumber);
+}
 
-  currentUser = {
-    role: "student",
-    rollNumber: found.rollNumber,
-    displayName: found.name,
-    studentData: found
-  };
-  saveToStorage();
-  setupUserShell();
-  navigateTo("student-dashboard");
-  toast("Switched view to Student: " + found.name + " (#" + found.rollNumber + ")", "info");
+function openRoleAuthModal(targetRole, prefillRoll = null) {
+  const modal = document.getElementById("roleAuthModal");
+  if (!modal) return;
+
+  pendingRoleAuthTarget = targetRole;
+
+  const titleEl = document.getElementById("roleAuthTitle");
+  const subtitleEl = document.getElementById("roleAuthSubtitle");
+  const targetBadge = document.getElementById("roleAuthTargetBadge");
+  const currentNote = document.getElementById("roleAuthCurrentNote");
+  const staffFields = document.getElementById("roleAuthStaffFields");
+  const studentFields = document.getElementById("roleAuthStudentFields");
+  const userLabel = document.getElementById("roleAuthUserLabel");
+  const userInput = document.getElementById("roleAuthUser");
+  const passInput = document.getElementById("roleAuthPass");
+  const rollSelect = document.getElementById("roleAuthRollSelect");
+  const rollInput = document.getElementById("roleAuthRollInput");
+  const studPassInput = document.getElementById("roleAuthStudentPass");
+  const demoCode = document.getElementById("roleAuthDemoCode");
+  const errorEl = document.getElementById("roleAuthError");
+  const submitBtn = document.getElementById("roleAuthSubmitBtn");
+
+  if (errorEl) errorEl.textContent = "";
+
+  const currentRoleLabel = currentUser
+    ? (currentUser.role === "student"
+        ? `Student Roll #${currentUser.rollNumber}`
+        : (RBAC_ROLES[currentUser.role]?.name || currentUser.role))
+    : "Not Signed In";
+  if (currentNote) currentNote.textContent = `Current: ${currentRoleLabel}`;
+
+  if (targetRole === "teacher") {
+    if (titleEl) titleEl.textContent = "Faculty Authentication";
+    if (subtitleEl) subtitleEl.textContent = "Sign in to switch to Faculty / Teacher access";
+    if (targetBadge) {
+      targetBadge.textContent = "👨‍🏫 Target Role: Faculty";
+      targetBadge.className = "badge badge-success";
+    }
+    staffFields?.classList.remove("hidden");
+    studentFields?.classList.add("hidden");
+    if (userLabel) userLabel.textContent = "Faculty Username";
+    if (userInput) userInput.value = "";
+    if (passInput) passInput.value = "";
+    if (demoCode) demoCode.textContent = "teacher / teach123";
+    if (submitBtn) submitBtn.textContent = "Authenticate & Switch to Faculty";
+  } else if (targetRole === "admin") {
+    if (titleEl) titleEl.textContent = "ITDA Admin Authentication";
+    if (subtitleEl) subtitleEl.textContent = "Sign in to switch to ITDA District Administration";
+    if (targetBadge) {
+      targetBadge.textContent = "🏛️ Target Role: ITDA Admin";
+      targetBadge.className = "badge badge-purple";
+    }
+    staffFields?.classList.remove("hidden");
+    studentFields?.classList.add("hidden");
+    if (userLabel) userLabel.textContent = "ITDA Admin Username";
+    if (userInput) userInput.value = "";
+    if (passInput) passInput.value = "";
+    if (demoCode) demoCode.textContent = "admin / admin123";
+    if (submitBtn) submitBtn.textContent = "Authenticate & Switch to ITDA Admin";
+  } else {
+    if (titleEl) titleEl.textContent = "Student Roll-Based Authentication";
+    if (subtitleEl) subtitleEl.textContent = "Verify Roll # and password for student portal access";
+    if (targetBadge) {
+      targetBadge.textContent = "🎓 Target Role: Student (Roll #)";
+      targetBadge.className = "badge badge-warning";
+    }
+    staffFields?.classList.add("hidden");
+    studentFields?.classList.remove("hidden");
+
+    const targetRoll = prefillRoll || (currentUser?.role === "student" ? currentUser.rollNumber : (students[0]?.rollNumber || "1"));
+    if (rollSelect) {
+      rollSelect.innerHTML = "";
+      students.forEach(s => {
+        const opt = document.createElement("option");
+        opt.value = s.rollNumber;
+        opt.textContent = `Roll #${s.rollNumber} - ${s.name}`;
+        if (String(s.rollNumber) === String(targetRoll)) opt.selected = true;
+        rollSelect.appendChild(opt);
+      });
+    }
+    if (rollInput) rollInput.value = String(targetRoll);
+    if (studPassInput) studPassInput.value = "";
+    if (demoCode) demoCode.textContent = "Any Roll # (1–46) / student123";
+    if (submitBtn) submitBtn.textContent = "Authenticate Student Roll";
+  }
+
+  modal.showModal();
+}
+
+function syncRoleAuthRollInput(val) {
+  const rollInput = document.getElementById("roleAuthRollInput");
+  if (rollInput && val) rollInput.value = val;
+}
+
+function closeRoleAuthModal() {
+  const modal = document.getElementById("roleAuthModal");
+  if (modal) modal.close();
+  pendingRoleAuthTarget = null;
+  // Restore topbar student select if user canceled a roll switch
+  const topbarStudentSelect = document.getElementById("topbarStudentSelect");
+  if (topbarStudentSelect && currentUser?.role === "student") {
+    topbarStudentSelect.value = currentUser.rollNumber;
+  }
+}
+
+function handleRoleAuthSubmit(event) {
+  event.preventDefault();
+  const errorEl = document.getElementById("roleAuthError");
+  if (errorEl) errorEl.textContent = "";
+
+  const targetRole = pendingRoleAuthTarget;
+  if (!targetRole) return;
+
+  if (targetRole === "teacher" || targetRole === "admin") {
+    const username = document.getElementById("roleAuthUser")?.value.trim() || "";
+    const password = document.getElementById("roleAuthPass")?.value || "";
+    const expectedUsername = targetRole === "admin" ? "admin" : "teacher";
+
+    const match = FACULTY_CREDS.find(
+      c => c.username.toLowerCase() === username.toLowerCase() && c.password === password
+    );
+
+    if (!match) {
+      if (errorEl) errorEl.textContent = "Invalid username or password.";
+      return;
+    }
+
+    if (match.username.toLowerCase() !== expectedUsername) {
+      if (errorEl) {
+        errorEl.textContent = targetRole === "admin"
+          ? "Please enter ITDA Admin credentials (admin / admin123)."
+          : "Please enter Faculty credentials (teacher / teach123).";
+      }
+      return;
+    }
+
+    currentUser = {
+      role: targetRole,
+      username: match.username,
+      displayName: targetRole === "admin" ? "Project Officer (PO - IAS Cadre)" : match.name,
+      designation: match.role,
+      authenticatedAt: new Date().toISOString()
+    };
+
+    saveToStorage();
+    closeRoleAuthModal();
+    setupUserShell();
+    populateTopbarStudentDropdown();
+    navigateTo("teacher-dashboard");
+    toast(
+      targetRole === "admin"
+        ? "Authenticated as ITDA District Admin (Full Audit Oversight)"
+        : "Authenticated as Faculty / Teacher (Full Attendance Authority)",
+      "success"
+    );
+  } else {
+    const roll = document.getElementById("roleAuthRollInput")?.value.trim() || "";
+    const password = document.getElementById("roleAuthStudentPass")?.value.trim() || "";
+
+    const student = students.find(s => String(s.rollNumber).toLowerCase() === roll.toLowerCase());
+    if (!student) {
+      if (errorEl) errorEl.textContent = `No student found with Roll Number "${roll}".`;
+      return;
+    }
+
+    const validPass = student.password || "student123";
+    if (password !== validPass) {
+      if (errorEl) errorEl.textContent = `Incorrect password for Roll #${student.rollNumber}.`;
+      return;
+    }
+
+    currentUser = {
+      role: "student",
+      rollNumber: student.rollNumber,
+      displayName: student.name,
+      studentData: student,
+      authenticatedAt: new Date().toISOString()
+    };
+
+    saveToStorage();
+    closeRoleAuthModal();
+    setupUserShell();
+    populateTopbarStudentDropdown();
+    navigateTo("student-dashboard");
+    toast(`Authenticated Student Roll #${student.rollNumber}: ${student.name}`, "success");
+  }
 }
 
 function populateTopbarStudentDropdown() {
@@ -7786,7 +8480,9 @@ const RBAC_ROLES = {
       "view_analytics",
       "export_reports",
       "view_directory",
-      "manage_classes"
+      "manage_classes",
+      "view_all_dossiers",
+      "manage_academics"
     ]
   },
   student: {
@@ -7799,6 +8495,14 @@ const RBAC_ROLES = {
       "view_own_subjects",
       "apply_leave",
       "view_own_profile",
+      "view_directory"
+    ]
+  },
+  guest: {
+    id: "guest",
+    name: "Public Citizen / Guest",
+    badge: "🏛️ Public Directory Access",
+    permissions: [
       "view_directory"
     ]
   },
@@ -7821,6 +8525,10 @@ const RBAC_ROLES = {
       "export_reports",
       "view_directory",
       "manage_classes",
+      "view_all_dossiers",
+      "manage_academics",
+      "manage_site_config",
+      "manage_toppers",
       "admin_audit",
       "manage_officers"
     ]
@@ -7832,7 +8540,117 @@ function hasPermission(permissionName) {
   const role = currentUser.role || "student";
   const roleConfig = RBAC_ROLES[role];
   if (!roleConfig) return false;
+  if (role === "admin" && permissionName === "mark_attendance") {
+    return Boolean(attendanceDelegation && attendanceDelegation.approvedByTeacher);
+  }
   return roleConfig.permissions.includes(permissionName);
+}
+
+function grantAdminAttendanceApproval(reasonText = "Teacher unavailable at school") {
+  if (!currentUser || currentUser.role !== "teacher") {
+    showRbacDenied("Approve ITDA Admin to Take Attendance", "Faculty / Teacher Only");
+    return;
+  }
+  attendanceDelegation = {
+    approvedByTeacher: true,
+    approvedByName: currentUser.displayName || "Faculty",
+    approvedAt: formatDateDisplay(todayDateString()),
+    reason: reasonText
+  };
+  saveToStorage();
+  syncRbacAttendanceRow();
+  renderAttendanceDelegationBanner();
+  toast("Approved ITDA Admin to mark daily attendance (Teacher Unavailable Mode).", "success");
+}
+
+function revokeAdminAttendanceApproval() {
+  if (!currentUser || currentUser.role !== "teacher") {
+    showRbacDenied("Revoke ITDA Admin Attendance Approval", "Faculty / Teacher Only");
+    return;
+  }
+  attendanceDelegation = {
+    approvedByTeacher: false,
+    approvedByName: "",
+    approvedAt: "",
+    reason: ""
+  };
+  saveToStorage();
+  syncRbacAttendanceRow();
+  renderAttendanceDelegationBanner();
+  toast("Revoked ITDA Admin attendance marking authorization.", "info");
+}
+
+function syncRbacAttendanceRow() {
+  const cell = document.getElementById("rbacAdminAttendanceCell");
+  if (!cell) return;
+  const isApproved = Boolean(attendanceDelegation && attendanceDelegation.approvedByTeacher);
+  const isTeacher = currentUser && currentUser.role === "teacher";
+
+  const statusBadge = isApproved
+    ? `<span class="badge badge-success">✓ Approved by Teacher</span><div class="text-muted text-xs" style="margin-top:4px;">${escapeHtml(attendanceDelegation.reason || "Teacher unavailable")}</div>`
+    : `<span class="badge badge-warning">⏳ Requires Teacher Approval</span><div class="text-muted text-xs" style="margin-top:4px;">When teacher unavailable</div>`;
+
+  const actionBtn = isTeacher
+    ? (isApproved
+        ? `<div style="margin-top:6px;"><button type="button" class="btn btn-sm btn-ghost-danger" onclick="revokeAdminAttendanceApproval()">Revoke</button></div>`
+        : `<div style="margin-top:6px;"><button type="button" class="btn btn-sm btn-outline-success" onclick="grantAdminAttendanceApproval()">Approve Admin</button></div>`)
+    : "";
+
+  cell.innerHTML = `${statusBadge}${actionBtn}`;
+}
+
+function renderAttendanceDelegationBanner() {
+  const banner = document.getElementById("attendanceDelegationBanner");
+  if (!banner || !currentUser) return;
+
+  const isApproved = Boolean(attendanceDelegation && attendanceDelegation.approvedByTeacher);
+  if (currentUser.role === "teacher") {
+    banner.classList.remove("hidden");
+    banner.innerHTML = `
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+        <div>
+          <strong style="font-size:13.5px; color:var(--text-main);">
+            ${isApproved ? "✅ ITDA Admin Approved to Take Attendance" : "🏫 Teacher Attendance Delegation (For School Absence)"}
+          </strong>
+          <p class="text-xs text-muted" style="margin:2px 0 0 0;">
+            ${isApproved
+              ? `Approved by ${escapeHtml(attendanceDelegation.approvedByName)} on ${escapeHtml(attendanceDelegation.approvedAt)} (${escapeHtml(attendanceDelegation.reason)})`
+              : "If a teacher is not available at a school, approve ITDA Admin here to allow emergency daily attendance marking."}
+          </p>
+        </div>
+        <div>
+          ${isApproved
+            ? `<button type="button" class="btn btn-sm btn-ghost-danger" onclick="revokeAdminAttendanceApproval()">Revoke ITDA Admin Access</button>`
+            : `<button type="button" class="btn btn-sm btn-outline-success" onclick="grantAdminAttendanceApproval()">✓ Approve ITDA Admin</button>`}
+        </div>
+      </div>
+    `;
+  } else if (currentUser.role === "admin") {
+    banner.classList.remove("hidden");
+    if (isApproved) {
+      banner.innerHTML = `
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+          <div>
+            <strong style="font-size:13.5px; color:#059669;">✅ Teacher Approval Active: ITDA Admin Authorized for Daily Attendance</strong>
+            <p class="text-xs text-muted" style="margin:2px 0 0 0;">Approved by ${escapeHtml(attendanceDelegation.approvedByName)} (${escapeHtml(attendanceDelegation.reason || "Teacher unavailable at school")})</p>
+          </div>
+          <span class="badge badge-success">✓ Approved</span>
+        </div>
+      `;
+    } else {
+      banner.innerHTML = `
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+          <div>
+            <strong style="font-size:13.5px; color:#b45309;">⏳ Teacher Approval Required to Mark Daily Attendance</strong>
+            <p class="text-xs text-muted" style="margin:2px 0 0 0;">ITDA Admin can mark attendance only after a Faculty / Teacher approves delegation (when a teacher is unavailable at school).</p>
+          </div>
+          <span class="badge badge-warning">Awaiting Teacher Approval</span>
+        </div>
+      `;
+    }
+  } else {
+    banner.classList.add("hidden");
+  }
 }
 
 function showRbacDenied(actionName, requiredRole = "Faculty / Administration") {
@@ -7885,40 +8703,46 @@ function openRbacModal() {
   }
   if (badgeEl) badgeEl.textContent = roleConfig.badge;
 
-  // Highlight active role tile
-  document.querySelectorAll(".rbac-role-tile").forEach(t => t.classList.remove("active-role"));
-  if (role === "teacher") document.getElementById("tileFaculty")?.classList.add("active-role");
-  else if (role === "student") document.getElementById("tileStudent")?.classList.add("active-role");
-  else if (role === "admin") document.getElementById("tileAdmin")?.classList.add("active-role");
+  // Show ONLY the authenticated role's tile in RBAC Modal
+  const tileFaculty = document.getElementById("tileFaculty");
+  const tileStudent = document.getElementById("tileStudent");
+  const tileAdmin = document.getElementById("tileAdmin");
+  const switcherSection = document.getElementById("rbacRoleSwitcherSection");
+  const studTileTitle = document.getElementById("rbacStudentTileTitle");
 
-  // Populate student select in RBAC modal
-  const rbacSel = document.getElementById("rbacStudentSelect");
-  if (rbacSel) {
-    rbacSel.innerHTML = "";
-    students.forEach(s => {
-      const opt = document.createElement("option");
-      opt.value = s.rollNumber;
-      opt.textContent = "Roll #" + s.rollNumber + " - " + s.name + " (" + (s.village || "Agency") + ")";
-      if (role === "student" && String(currentUser?.rollNumber) === String(s.rollNumber)) {
-        opt.selected = true;
-      }
-      rbacSel.appendChild(opt);
-    });
+  [tileFaculty, tileStudent, tileAdmin].forEach(t => {
+    t?.classList.remove("active-role");
+    t?.classList.add("hidden");
+  });
+
+  if (role === "guest") {
+    switcherSection?.classList.add("hidden");
+  } else {
+    switcherSection?.classList.remove("hidden");
+    if (role === "teacher") {
+      tileFaculty?.classList.remove("hidden");
+      tileFaculty?.classList.add("active-role");
+    } else if (role === "student") {
+      tileStudent?.classList.remove("hidden");
+      tileStudent?.classList.add("active-role");
+      if (studTileTitle) studTileTitle.textContent = `Student (Roll #${currentUser.rollNumber})`;
+    } else if (role === "admin") {
+      tileAdmin?.classList.remove("hidden");
+      tileAdmin?.classList.add("active-role");
+    }
   }
 
+  if (role === "guest" && roleEl) {
+    roleEl.textContent = "Public Read-Only Directory Access • ASR District (2026)";
+  }
+
+  syncRbacAttendanceRow();
   modal.showModal();
 }
 
 function closeRbacModal() {
   const modal = document.getElementById("rbacModal");
   if (modal) modal.close();
-}
-
-function activateStudentFromRbac() {
-  const rbacSel = document.getElementById("rbacStudentSelect");
-  const roll = rbacSel ? rbacSel.value : 1;
-  switchToSpecificStudent(roll);
-  closeRbacModal();
 }
 
 
@@ -7938,48 +8762,1471 @@ if (typeof document !== "undefined") {
 
 function populateStudentClassmatesTable() {
   const classmatesTbody = document.getElementById("studentClassmatesTableBody");
+  const classmatesThead = document.getElementById("studentClassmatesThead");
   if (!classmatesTbody) return;
   classmatesTbody.innerHTML = "";
 
-  const today = todayDateString();
-  const todayRec = attendance[today] || {};
   const currentRoll = currentUser?.rollNumber;
 
+  // Strict privacy: classmates show Roll #, Name, Class, Section only (no other students' private details)
+  if (classmatesThead) {
+    classmatesThead.innerHTML = `
+      <tr>
+        <th>Roll #</th>
+        <th>Classmate Name</th>
+        <th>Class / Branch</th>
+        <th>Section</th>
+        <th style="text-align:center;">Status / Action</th>
+      </tr>
+    `;
+  }
+
   students.forEach(s => {
-    const stat = getStudentAttendanceStats(s.rollNumber);
-    const stToday = todayRec[s.rollNumber] || "unmarked";
-
-    let chipClass = "safe";
-    if (stat.percentage < 65) chipClass = "danger";
-    else if (stat.percentage < 75) chipClass = "warning";
-
-    let statusBadge = '<span class="badge badge-subtle">Unmarked</span>';
-    if (stToday === "present") statusBadge = '<span class="badge badge-success">✓ Present</span>';
-    else if (stToday === "absent") statusBadge = '<span class="badge badge-danger">✗ Absent</span>';
-    else if (stToday === "late") statusBadge = '<span class="badge badge-warning">⏱ Late</span>';
-
     const isCurrentStudent = String(s.rollNumber) === String(currentRoll);
     const highlightStyle = isCurrentStudent ? 'background: #f0fdf4; border-left: 3px solid #10b981;' : '';
 
     const tr = document.createElement("tr");
     if (highlightStyle) tr.setAttribute("style", highlightStyle);
+
+    if (isCurrentStudent) {
+      const stat = getStudentAttendanceStats(s.rollNumber);
+      tr.innerHTML = `
+        <td><span class="user-avatar" style="width:28px; height:28px; font-size:11px;background:#10b981; color:white;">#${escapeHtml(s.rollNumber)}</span></td>
+        <td>
+          <strong style="color:var(--text-main);">${escapeHtml(s.name)}</strong>
+          <span class="badge badge-success" style="font-size:10px;">YOU (${stat.percentage}%)</span>
+        </td>
+        <td><span class="badge badge-subtle">${escapeHtml(s.className || 'B.Tech CS')}</span></td>
+        <td><span class="badge badge-subtle">${escapeHtml(s.section || 'Sec-A')}</span></td>
+        <td style="text-align:center;">
+          <button type="button" class="btn btn-sm btn-outline-success" onclick="openDossierModal('${escapeHtml(s.rollNumber)}')" title="View My Dossier">
+            <span>👁 My Dossier</span>
+          </button>
+        </td>
+      `;
+    } else {
+      tr.innerHTML = `
+        <td><span class="user-avatar" style="width:28px; height:28px; font-size:11px;">#${escapeHtml(s.rollNumber)}</span></td>
+        <td><strong style="color:var(--text-main);">${escapeHtml(s.name)}</strong></td>
+        <td><span class="badge badge-subtle">${escapeHtml(s.className || 'B.Tech CS')}</span></td>
+        <td><span class="badge badge-subtle">${escapeHtml(s.section || 'Sec-A')}</span></td>
+        <td style="text-align:center;"><span class="badge badge-subtle">Classmate</span></td>
+      `;
+    }
+    classmatesTbody.appendChild(tr);
+  });
+}
+
+// ========================================================
+// STUDENT IMAGE & PDF UPLOAD ENGINE (FILES / GALLERY / CAMERA / PDF)
+// ========================================================
+function resetStudentMediaDraft(mode, initialPhoto = "", initialPdf = null) {
+  stopStudentCamera(mode);
+  studentMediaDraft[mode] = {
+    photo: initialPhoto || "",
+    documentPdf: initialPdf ? { ...initialPdf } : null
+  };
+  ["Files", "Gallery", "Camera", "Pdf"].forEach(suffix => {
+    const inp = document.getElementById(`${mode}${suffix}Input`);
+    if (inp) inp.value = "";
+  });
+  renderStudentMediaDraft(mode);
+}
+
+function renderStudentMediaDraft(mode) {
+  const draft = studentMediaDraft[mode] || { photo: "", documentPdf: null };
+  const photoBox = document.getElementById(`${mode}PhotoPreview`);
+  const pdfBox = document.getElementById(`${mode}PdfPreview`);
+
+  if (photoBox) {
+    if (draft.photo) {
+      photoBox.innerHTML = `
+        <img src="${draft.photo}" alt="Student Photo Preview">
+        <button type="button" class="photo-remove-btn" onclick="removeStudentDraftPhoto('${mode}')" title="Remove Photo">✕</button>
+      `;
+    } else {
+      photoBox.innerHTML = `
+        <span class="photo-placeholder-icon">👤</span>
+        <span class="photo-placeholder-text">No Photo</span>
+      `;
+    }
+  }
+
+  if (pdfBox) {
+    if (draft.documentPdf && draft.documentPdf.dataUrl) {
+      const sizeKb = Math.max(1, Math.round((draft.documentPdf.size || 0) / 1024));
+      pdfBox.classList.remove("hidden");
+      pdfBox.innerHTML = `
+        <span class="student-pdf-name" title="${escapeHtml(draft.documentPdf.name)}">📄 ${escapeHtml(draft.documentPdf.name)} (${sizeKb} KB)</span>
+        <div style="display:flex; gap:6px; flex-shrink:0;">
+          <button type="button" class="btn btn-sm btn-outline" onclick="openDraftPdf('${mode}')">View</button>
+          <button type="button" class="btn btn-sm btn-ghost-danger" onclick="removeStudentDraftPdf('${mode}')" title="Remove PDF">✕</button>
+        </div>
+      `;
+    } else {
+      pdfBox.classList.add("hidden");
+      pdfBox.innerHTML = "";
+    }
+  }
+}
+
+function triggerStudentMediaPicker(mode, source) {
+  stopStudentCamera(mode);
+  const inputMap = {
+    files: `${mode}FilesInput`,
+    gallery: `${mode}GalleryInput`,
+    camera: `${mode}CameraInput`,
+    pdf: `${mode}PdfInput`
+  };
+  const input = document.getElementById(inputMap[source]);
+  if (!input) return;
+  input.value = "";
+  input.click();
+}
+
+function handleStudentMediaSelected(mode, input, source) {
+  const file = input?.files?.[0];
+  if (!file) return;
+
+  const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+  const isImage = file.type.startsWith("image/");
+
+  if (source === "pdf" && !isPdf) {
+    toast("Please choose a valid PDF (.pdf) file.", "danger");
+    return;
+  }
+  if ((source === "gallery" || source === "camera") && !isImage) {
+    toast("Please choose a valid image file (JPG, PNG, WEBP).", "danger");
+    return;
+  }
+  if (!isImage && !isPdf) {
+    toast("Unsupported file type. Choose an image or PDF file.", "danger");
+    return;
+  }
+
+  if (isPdf) {
+    const maxPdfBytes = 2 * 1024 * 1024; // 2 MB limit for localStorage persistence
+    if (file.size > maxPdfBytes) {
+      toast("PDF exceeds 2 MB limit for browser storage. Please choose a smaller PDF.", "danger");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      studentMediaDraft[mode].documentPdf = {
+        name: file.name,
+        size: file.size,
+        dataUrl: String(reader.result || "")
+      };
+      renderStudentMediaDraft(mode);
+      toast(`Attached PDF: ${file.name}`, "success");
+    };
+    reader.readAsDataURL(file);
+    return;
+  }
+
+  // Image: resize & compress before saving into draft
+  compressImageFileToDataUrl(file)
+    .then(dataUrl => {
+      studentMediaDraft[mode].photo = dataUrl;
+      renderStudentMediaDraft(mode);
+      toast(`Student photo added from ${source}.`, "success");
+    })
+    .catch(() => {
+      toast("Could not process the selected image.", "danger");
+    });
+}
+
+function compressImageFileToDataUrl(file, maxDim = 480, quality = 0.82) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = reject;
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = reject;
+      img.onload = () => {
+        const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(String(reader.result || ""));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL("image/jpeg", quality));
+      };
+      img.src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+async function openStudentCamera(mode) {
+  const camBox = document.getElementById(`${mode}CameraBox`);
+  const videoEl = document.getElementById(`${mode}CameraVideo`);
+
+  // Fallback to native file-capture input if live getUserMedia isn't available
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !camBox || !videoEl) {
+    triggerStudentMediaPicker(mode, "camera");
+    return;
+  }
+
+  try {
+    stopStudentCamera(mode);
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+      audio: false
+    });
+    activeCameraStreams[mode] = stream;
+    videoEl.srcObject = stream;
+    camBox.classList.remove("hidden");
+  } catch (err) {
+    // Fallback to device camera input when live webcam access is unavailable/blocked
+    triggerStudentMediaPicker(mode, "camera");
+  }
+}
+
+function captureStudentCameraPhoto(mode) {
+  const videoEl = document.getElementById(`${mode}CameraVideo`);
+  if (!videoEl || !videoEl.videoWidth || !videoEl.videoHeight) {
+    toast("Camera is still initializing. Please try again.", "info");
+    return;
+  }
+
+  const maxDim = 480;
+  const scale = Math.min(1, maxDim / Math.max(videoEl.videoWidth, videoEl.videoHeight));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(videoEl.videoWidth * scale));
+  canvas.height = Math.max(1, Math.round(videoEl.videoHeight * scale));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+  studentMediaDraft[mode].photo = canvas.toDataURL("image/jpeg", 0.85);
+  stopStudentCamera(mode);
+  renderStudentMediaDraft(mode);
+  toast("Captured student photo from camera!", "success");
+}
+
+function stopStudentCamera(mode) {
+  const stream = activeCameraStreams[mode];
+  if (stream && typeof stream.getTracks === "function") {
+    stream.getTracks().forEach(track => track.stop());
+  }
+  activeCameraStreams[mode] = null;
+  const videoEl = document.getElementById(`${mode}CameraVideo`);
+  if (videoEl) videoEl.srcObject = null;
+  const camBox = document.getElementById(`${mode}CameraBox`);
+  if (camBox) camBox.classList.add("hidden");
+}
+
+function removeStudentDraftPhoto(mode) {
+  studentMediaDraft[mode].photo = "";
+  renderStudentMediaDraft(mode);
+}
+
+function removeStudentDraftPdf(mode) {
+  studentMediaDraft[mode].documentPdf = null;
+  renderStudentMediaDraft(mode);
+}
+
+function openDraftPdf(mode) {
+  const doc = studentMediaDraft[mode]?.documentPdf;
+  if (doc) openDataUrlPdf(doc.dataUrl, doc.name);
+}
+
+function openStudentPdf(rollNumber) {
+  if (currentUser && currentUser.role === "student" && String(rollNumber) !== String(currentUser.rollNumber)) {
+    showRbacDenied(`View Student PDF (Roll #${rollNumber})`, `Faculty / Admin or Student Roll #${currentUser.rollNumber}`);
+    return;
+  }
+  const student = students.find(s => String(s.rollNumber) === String(rollNumber));
+  if (!student || !student.documentPdf?.dataUrl) {
+    toast("No PDF document attached for this student.", "info");
+    return;
+  }
+  openDataUrlPdf(student.documentPdf.dataUrl, student.documentPdf.name || `Student_${rollNumber}.pdf`);
+}
+
+function openDataUrlPdf(dataUrl, fileName = "document.pdf") {
+  if (!String(dataUrl || "").startsWith("data:application/pdf")) {
+    toast("Invalid PDF attachment.", "danger");
+    return;
+  }
+  try {
+    const base64 = dataUrl.split(",")[1] || "";
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    const blob = new Blob([bytes], { type: "application/pdf" });
+    const blobUrl = URL.createObjectURL(blob);
+    const opened = window.open(blobUrl, "_blank", "noopener");
+    if (!opened) {
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = fileName;
+      a.click();
+    }
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+  } catch (e) {
+    toast("Could not open PDF document.", "danger");
+  }
+}
+
+// ========================================================
+// DYNAMIC SUBJECTS, MARKS & GRADES ENGINE (FACULTY / ADMIN)
+// ========================================================
+function seedDefaultSubjects() {
+  subjects = [
+    { code: "CS-301", title: "Data Structures & Algorithms", faculty: "Dr. K. Srinivas", maxMarks: 100, variance: 4 },
+    { code: "CS-302", title: "Database Management Systems", faculty: "Prof. Ananya Sen", maxMarks: 100, variance: -2 },
+    { code: "CS-303", title: "Computer Networks & Protocols", faculty: "Dr. P. Ramesh", maxMarks: 100, variance: 1 },
+    { code: "CS-304", title: "Operating Systems & Linux", faculty: "Prof. S. Verma", maxMarks: 100, variance: -5 },
+    { code: "CS-305", title: "Software Engineering & Agile", faculty: "Dr. M. Lakshmi", maxMarks: 100, variance: 3 },
+    { code: "CS-306", title: "Full-Stack Web Development Lab", faculty: "Prof. T. Reddy", maxMarks: 100, variance: 6 }
+  ];
+}
+
+function seedDefaultMarks() {
+  marks = {};
+  students.forEach(s => {
+    const rollNum = Number(s.rollNumber) || 1;
+    marks[s.rollNumber] = {};
+    subjects.forEach((sub, idx) => {
+      const internal = 18 + ((rollNum * 3 + idx * 5) % 12); // 18 - 29
+      const external = 42 + ((rollNum * 7 + idx * 11) % 27); // 42 - 68
+      marks[s.rollNumber][sub.code] = { internal, external };
+    });
+  });
+}
+
+function computeGradeFromPercent(pct) {
+  if (pct >= 90) return "O";
+  if (pct >= 80) return "A+";
+  if (pct >= 70) return "A";
+  if (pct >= 60) return "B+";
+  if (pct >= 50) return "B";
+  if (pct >= 40) return "C";
+  return "F";
+}
+
+function getStudentMarksAverage(rollNumber) {
+  if (!subjects || subjects.length === 0) return 0;
+  let totalObtained = 0;
+  let totalMax = 0;
+  subjects.forEach(sub => {
+    const m = (marks[rollNumber] && marks[rollNumber][sub.code]) || { internal: 0, external: 0 };
+    const maxM = Number(sub.maxMarks) || 100;
+    totalObtained += Math.min(maxM, (Number(m.internal) || 0) + (Number(m.external) || 0));
+    totalMax += maxM;
+  });
+  return totalMax > 0 ? Math.round((totalObtained / totalMax) * 100) : 0;
+}
+
+function renderManageAcademics() {
+  if (!hasPermission("manage_academics")) {
+    showRbacDenied("Manage Subjects & Student Marks", "Faculty / ITDA Admin");
+    return;
+  }
+
+  const tbody = document.getElementById("subjectsManageTbody");
+  const countBadge = document.getElementById("subjectsCountBadge");
+  const subjectSelect = document.getElementById("marksSubjectSelect");
+
+  if (countBadge) countBadge.textContent = `${subjects.length} Subjects`;
+
+  if (tbody) {
+    tbody.innerHTML = "";
+    subjects.forEach(sub => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td><b>${escapeHtml(sub.code)}</b></td>
+        <td>${escapeHtml(sub.title)}</td>
+        <td>${escapeHtml(sub.faculty)}</td>
+        <td><span class="badge badge-subtle">${Number(sub.maxMarks) || 100}</span></td>
+        <td style="text-align:center;">
+          <div style="display:flex; gap:6px; justify-content:center;">
+            <button type="button" class="btn btn-sm btn-outline" onclick="editSubject('${escapeHtml(sub.code)}')">✏️</button>
+            <button type="button" class="btn btn-sm btn-ghost-danger" onclick="deleteSubject('${escapeHtml(sub.code)}')">🗑</button>
+          </div>
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  if (subjectSelect) {
+    const prevVal = subjectSelect.value;
+    subjectSelect.innerHTML = "";
+    subjects.forEach(sub => {
+      const opt = document.createElement("option");
+      opt.value = sub.code;
+      opt.textContent = `${sub.code} — ${sub.title}`;
+      subjectSelect.appendChild(opt);
+    });
+    if (prevVal && subjects.some(s => s.code === prevVal)) {
+      subjectSelect.value = prevVal;
+    }
+  }
+
+  renderMarksEntryTable();
+}
+
+function handleAddOrUpdateSubject(event) {
+  event.preventDefault();
+  if (!hasPermission("manage_academics")) {
+    showRbacDenied("Manage Subjects", "Faculty / ITDA Admin");
+    return;
+  }
+
+  const editCode = document.getElementById("subjectEditCode")?.value.trim() || "";
+  const code = document.getElementById("subjectCodeInput")?.value.trim().toUpperCase() || "";
+  const title = document.getElementById("subjectTitleInput")?.value.trim() || "";
+  const faculty = document.getElementById("subjectFacultyInput")?.value.trim() || "";
+  const maxMarks = Math.max(20, Math.min(200, Number(document.getElementById("subjectMaxMarksInput")?.value) || 100));
+
+  if (!code || !title || !faculty) return;
+
+  if (editCode) {
+    const idx = subjects.findIndex(s => s.code === editCode);
+    if (idx !== -1) {
+      subjects[idx] = { ...subjects[idx], code, title, faculty, maxMarks };
+      if (editCode !== code) {
+        students.forEach(st => {
+          if (marks[st.rollNumber] && marks[st.rollNumber][editCode]) {
+            marks[st.rollNumber][code] = marks[st.rollNumber][editCode];
+            delete marks[st.rollNumber][editCode];
+          }
+        });
+      }
+      toast(`Updated subject ${code} — ${title}.`, "success");
+    }
+  } else {
+    if (subjects.some(s => s.code.toLowerCase() === code.toLowerCase())) {
+      toast(`Subject code "${code}" already exists.`, "danger");
+      return;
+    }
+    subjects.push({ code, title, faculty, maxMarks, variance: 0 });
+    toast(`Added subject ${code} — ${title}.`, "success");
+  }
+
+  saveToStorage();
+  resetSubjectForm();
+  renderManageAcademics();
+}
+
+function editSubject(code) {
+  if (!hasPermission("manage_academics")) {
+    showRbacDenied("Edit Subject", "Faculty / ITDA Admin");
+    return;
+  }
+  const sub = subjects.find(s => s.code === code);
+  if (!sub) return;
+  document.getElementById("subjectEditCode").value = sub.code;
+  document.getElementById("subjectCodeInput").value = sub.code;
+  document.getElementById("subjectTitleInput").value = sub.title;
+  document.getElementById("subjectFacultyInput").value = sub.faculty;
+  document.getElementById("subjectMaxMarksInput").value = sub.maxMarks || 100;
+  document.getElementById("subjectSaveBtn").textContent = "Save Subject";
+  document.getElementById("subjectCancelEditBtn")?.classList.remove("hidden");
+}
+
+function resetSubjectForm() {
+  document.getElementById("subjectEditCode").value = "";
+  document.getElementById("subjectManageForm")?.reset();
+  const maxInp = document.getElementById("subjectMaxMarksInput");
+  if (maxInp) maxInp.value = "100";
+  const saveBtn = document.getElementById("subjectSaveBtn");
+  if (saveBtn) saveBtn.textContent = "+ Add Subject";
+  document.getElementById("subjectCancelEditBtn")?.classList.add("hidden");
+}
+
+function deleteSubject(code) {
+  if (!hasPermission("manage_academics")) {
+    showRbacDenied("Delete Subject", "Faculty / ITDA Admin");
+    return;
+  }
+  if (!confirm(`Delete subject "${code}" and its marks entries?`)) return;
+  subjects = subjects.filter(s => s.code !== code);
+  students.forEach(st => {
+    if (marks[st.rollNumber]) delete marks[st.rollNumber][code];
+  });
+  saveToStorage();
+  renderManageAcademics();
+  toast(`Deleted subject ${code}.`, "info");
+}
+
+function renderMarksEntryTable() {
+  const tbody = document.getElementById("marksEntryTbody");
+  const subCode = document.getElementById("marksSubjectSelect")?.value || subjects[0]?.code;
+  if (!tbody || !subCode) return;
+
+  const sub = subjects.find(s => s.code === subCode);
+  const maxMarks = Number(sub?.maxMarks) || 100;
+  const query = document.getElementById("marksSearchInput")?.value.trim().toLowerCase() || "";
+  tbody.innerHTML = "";
+
+  const filtered = students.filter(s => {
+    if (!query) return true;
+    return String(s.rollNumber).toLowerCase().includes(query) || String(s.name).toLowerCase().includes(query);
+  });
+
+  filtered.forEach(s => {
+    const rec = (marks[s.rollNumber] && marks[s.rollNumber][subCode]) || { internal: 0, external: 0 };
+    const total = Math.min(maxMarks, (Number(rec.internal) || 0) + (Number(rec.external) || 0));
+    const pct = Math.round((total / maxMarks) * 100);
+    const grade = computeGradeFromPercent(pct);
+
+    const tr = document.createElement("tr");
     tr.innerHTML = `
-      <td><span class="user-avatar" style="width:28px; height:28px; font-size:11px;${isCurrentStudent ? 'background:#10b981; color:white;' : ''}">#${s.rollNumber}</span></td>
-      <td>
-        <strong style="color:var(--text-main);">${s.name}</strong>
-        ${isCurrentStudent ? ' <span class="badge badge-success" style="font-size:10px;">YOU</span>' : ''}
-      </td>
-      <td><span style="font-size:12px; color:var(--text-body);">${s.fatherName ? 'Father: ' + s.fatherName + ' • ' : ''}${s.village || 'Paderu Agency'}</span></td>
-      <td><span class="badge badge-subtle">${s.className || 'B.Tech CS'} (${s.section || 'Sec-A'})</span></td>
-      <td><span class="percent-chip ${chipClass}">${stat.percentage}%</span></td>
-      <td>${statusBadge}</td>
+      <td><b>#${escapeHtml(s.rollNumber)}</b></td>
+      <td><strong>${escapeHtml(s.name)}</strong></td>
       <td style="text-align:center;">
-        <button type="button" class="btn btn-sm btn-outline" onclick="openDossierModal('${s.rollNumber}')" title="View Student Attendance Dossier">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-          <span>Dossier</span>
-        </button>
+        <input type="number" class="marks-input-sm" id="mkInt_${escapeHtml(s.rollNumber)}" value="${Number(rec.internal) || 0}" min="0" max="30">
+      </td>
+      <td style="text-align:center;">
+        <input type="number" class="marks-input-sm" id="mkExt_${escapeHtml(s.rollNumber)}" value="${Number(rec.external) || 0}" min="0" max="70">
+      </td>
+      <td style="text-align:center;"><b>${total} / ${maxMarks}</b></td>
+      <td style="text-align:center;"><span class="badge ${pct >= 40 ? 'badge-success' : 'badge-danger'}">${grade}</span></td>
+      <td style="text-align:center;">
+        <button type="button" class="btn btn-sm btn-outline-success" onclick="saveStudentSubjectMarks('${escapeHtml(s.rollNumber)}', '${escapeHtml(subCode)}')">Save</button>
       </td>
     `;
-    classmatesTbody.appendChild(tr);
+    tbody.appendChild(tr);
+  });
+}
+
+function saveStudentSubjectMarks(rollNumber, subCode) {
+  if (!hasPermission("manage_academics")) {
+    showRbacDenied("Modify Student Marks", "Faculty / ITDA Admin");
+    return;
+  }
+  const intVal = Math.max(0, Math.min(30, Number(document.getElementById(`mkInt_${rollNumber}`)?.value) || 0));
+  const extVal = Math.max(0, Math.min(70, Number(document.getElementById(`mkExt_${rollNumber}`)?.value) || 0));
+
+  if (!marks[rollNumber]) marks[rollNumber] = {};
+  marks[rollNumber][subCode] = { internal: intVal, external: extVal };
+  saveToStorage();
+  renderMarksEntryTable();
+  toast(`Saved marks for Roll #${rollNumber} (${subCode}): ${intVal + extVal}`, "success");
+}
+
+function exportMarksCSV() {
+  if (!hasPermission("export_reports")) {
+    showRbacDenied("Export Student Marks CSV", "Faculty / ITDA Admin");
+    return;
+  }
+  const header = ["Roll Number", "Student Name", ...subjects.map(s => `${s.code} Total`), "Overall Marks %"];
+  const rows = [header];
+  students.forEach(s => {
+    const subScores = subjects.map(sub => {
+      const m = (marks[s.rollNumber] && marks[s.rollNumber][sub.code]) || { internal: 0, external: 0 };
+      return (Number(m.internal) || 0) + (Number(m.external) || 0);
+    });
+    rows.push([s.rollNumber, s.name, ...subScores, `${getStudentMarksAverage(s.rollNumber)}%`]);
+  });
+  exportArrayToCSV(rows, `student_marks_report_${todayDateString()}.csv`);
+}
+
+// ========================================================
+// ITDA ADMIN WEBSITE CONTROL STUDIO & TOPPERS ENGINE
+// ========================================================
+function seedDefaultToppers() {
+  const s1 = students[0];
+  const s2 = students[1];
+  const s3 = students[2];
+  toppers = [
+    s1 ? { id: "TP-1", rollNumber: s1.rollNumber, rankLabel: "🥇 1st Rank", note: "94% Marks • Academic Excellence", featured: true } : null,
+    s2 ? { id: "TP-2", rollNumber: s2.rollNumber, rankLabel: "🥈 2nd Rank", note: "91% Marks • Honor Roll", featured: true } : null,
+    s3 ? { id: "TP-3", rollNumber: s3.rollNumber, rankLabel: "🥉 3rd Rank", note: "89% Marks • 100% Discipline", featured: true } : null
+  ].filter(Boolean);
+}
+
+function hexToRgba(hex, alpha = 1) {
+  const clean = String(hex || "#4f46e5").replace("#", "");
+  if (clean.length !== 6) return `rgba(79, 70, 229, ${alpha})`;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+function darkenHex(hex, amount = 22) {
+  const clean = String(hex || "#4f46e5").replace("#", "");
+  if (clean.length !== 6) return "#4338ca";
+  const r = Math.max(0, parseInt(clean.slice(0, 2), 16) - amount);
+  const g = Math.max(0, parseInt(clean.slice(2, 4), 16) - amount);
+  const b = Math.max(0, parseInt(clean.slice(4, 6), 16) - amount);
+  return `#${[r, g, b].map(x => x.toString(16).padStart(2, "0")).join("")}`;
+}
+
+function applySiteConfig() {
+  const cfg = { ...DEFAULT_SITE_CONFIG, ...siteConfig };
+  const root = document.documentElement;
+  if (root && root.style) {
+    root.style.setProperty("--primary", cfg.primaryColor);
+    root.style.setProperty("--primary-hover", darkenHex(cfg.primaryColor, 20));
+    root.style.setProperty("--primary-light", hexToRgba(cfg.primaryColor, 0.12));
+    root.style.setProperty("--primary-border", hexToRgba(cfg.primaryColor, 0.3));
+    if (cfg.themeMode !== "dark") {
+      root.style.setProperty("--bg-app", cfg.bgColor || "#f8fafc");
+    }
+    root.style.setProperty("--font-main", cfg.fontFamily);
+    root.style.setProperty("--base-font-size", cfg.fontSize || "14px");
+    root.style.setProperty("--radius-lg", cfg.cardRadius || "16px");
+    root.style.setProperty("--app-bg-image", cfg.bgImage ? `url("${cfg.bgImage}")` : "none");
+  }
+
+  if (document.body) {
+    document.body.setAttribute("data-theme-mode", cfg.themeMode || "light");
+    document.body.setAttribute("data-sidebar-theme", cfg.sidebarTheme || "light");
+    document.body.setAttribute("data-sidebar-pos", cfg.sidebarPos || "left");
+    document.body.setAttribute("data-layout-density", cfg.layoutDensity || "standard");
+  }
+
+  const brandTitleEl = document.getElementById("topbarBrandTitle");
+  const brandSubEl = document.getElementById("topbarBrandSub");
+  const brandLogoEl = document.getElementById("topbarBrandLogo");
+  const bannerSealEl = document.getElementById("itdaBannerSealImg");
+  const tickerEl = document.getElementById("itdaBannerTickerText");
+  const bannerCard = document.getElementById("itdaBannerCard");
+  const teacherToppers = document.getElementById("teacherToppersSpotlight");
+  const studentToppers = document.getElementById("studentToppersSpotlight");
+
+  if (brandTitleEl) brandTitleEl.textContent = cfg.brandTitle || "ITDA Paderu";
+  if (brandSubEl) brandSubEl.textContent = cfg.brandSub || "ASR District • 2026";
+  if (brandLogoEl && cfg.logoImage) brandLogoEl.src = cfg.logoImage;
+  if (bannerSealEl && cfg.bannerImage) bannerSealEl.src = cfg.bannerImage;
+  if (tickerEl) tickerEl.textContent = cfg.tickerText || DEFAULT_SITE_CONFIG.tickerText;
+
+  if (bannerCard) bannerCard.classList.toggle("hidden", cfg.showBanner === false);
+  if (teacherToppers) teacherToppers.classList.toggle("hidden", cfg.showToppers === false);
+  if (studentToppers) studentToppers.classList.toggle("hidden", cfg.showToppers === false);
+}
+
+function renderItdaControlStudio() {
+  if (!hasPermission("manage_site_config")) {
+    showRbacDenied("Operate ITDA Website Control Studio", "ITDA District Admin Only");
+    return;
+  }
+
+  const cfg = { ...DEFAULT_SITE_CONFIG, ...siteConfig };
+  const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+  const setCheck = (id, val) => { const el = document.getElementById(id); if (el) el.checked = Boolean(val); };
+
+  setVal("cfgPrimaryColor", cfg.primaryColor);
+  setVal("cfgBgColor", cfg.bgColor);
+  setVal("cfgThemeMode", cfg.themeMode);
+  setVal("cfgSidebarTheme", cfg.sidebarTheme);
+  setVal("cfgFontFamily", cfg.fontFamily);
+  setVal("cfgFontSize", cfg.fontSize);
+  setVal("cfgSidebarPos", cfg.sidebarPos);
+  setVal("cfgLayoutDensity", cfg.layoutDensity);
+  setVal("cfgCardRadius", cfg.cardRadius);
+  setVal("cfgBrandTitle", cfg.brandTitle);
+  setVal("cfgBrandSub", cfg.brandSub);
+  setVal("cfgTickerText", cfg.tickerText);
+  setCheck("cfgShowBanner", cfg.showBanner !== false);
+  setCheck("cfgShowToppers", cfg.showToppers !== false);
+
+  const topperSel = document.getElementById("topperStudentSelect");
+  if (topperSel) {
+    topperSel.innerHTML = "";
+    students.forEach(s => {
+      const opt = document.createElement("option");
+      opt.value = s.rollNumber;
+      opt.textContent = `Roll #${s.rollNumber} - ${s.name} (Marks: ${getStudentMarksAverage(s.rollNumber)}%)`;
+      topperSel.appendChild(opt);
+    });
+  }
+
+  renderToppersManageTable();
+}
+
+function updateSiteConfigField(key, value) {
+  if (!hasPermission("manage_site_config")) {
+    showRbacDenied("Modify Website Theme / Layout", "ITDA District Admin Only");
+    return;
+  }
+  siteConfig[key] = value;
+  saveToStorage();
+  applySiteConfig();
+  if (key === "primaryColor") {
+    const colorInp = document.getElementById("cfgPrimaryColor");
+    if (colorInp) colorInp.value = value;
+  }
+  toast("Updated portal appearance & layout!", "success");
+}
+
+function handleSiteImageUpload(input, targetKey) {
+  if (!hasPermission("manage_site_config")) {
+    showRbacDenied("Update Portal Images", "ITDA District Admin Only");
+    return;
+  }
+  const file = input?.files?.[0];
+  if (!file || !file.type.startsWith("image/")) {
+    toast("Please choose a valid image file.", "danger");
+    return;
+  }
+  const maxDim = targetKey === "bgImage" ? 1280 : 480;
+  compressImageFileToDataUrl(file, maxDim, 0.8)
+    .then(dataUrl => {
+      siteConfig[targetKey] = dataUrl;
+      saveToStorage();
+      applySiteConfig();
+      toast("Updated website image!", "success");
+    })
+    .catch(() => toast("Could not load selected image.", "danger"));
+}
+
+function clearSiteBgImage() {
+  if (!hasPermission("manage_site_config")) {
+    showRbacDenied("Clear Background Image", "ITDA District Admin Only");
+    return;
+  }
+  siteConfig.bgImage = "";
+  saveToStorage();
+  applySiteConfig();
+  toast("Cleared custom portal background image.", "info");
+}
+
+function resetSiteConfigDefaults() {
+  if (!hasPermission("manage_site_config")) {
+    showRbacDenied("Reset Website Defaults", "ITDA District Admin Only");
+    return;
+  }
+  siteConfig = { ...DEFAULT_SITE_CONFIG };
+  saveToStorage();
+  applySiteConfig();
+  renderItdaControlStudio();
+  toast("Restored default ITDA portal colors, fonts & layout.", "info");
+}
+
+function renderToppersSpotlight(containerId) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  container.innerHTML = "";
+
+  const featured = toppers.filter(t => t.featured !== false);
+  if (featured.length === 0) {
+    container.innerHTML = `<p class="text-muted text-sm">No highlighted toppers configured yet.</p>`;
+    return;
+  }
+
+  featured.forEach(t => {
+    const st = students.find(s => String(s.rollNumber) === String(t.rollNumber));
+    const displayName = st ? st.name : `Roll #${t.rollNumber}`;
+    const photo = st?.photo || "";
+    const card = document.createElement("div");
+    card.className = "topper-badge-card";
+    card.innerHTML = `
+      <div class="topper-avatar">
+        ${photo ? `<img src="${photo}" alt="${escapeHtml(displayName)}" class="student-avatar-img">` : escapeHtml(displayName.charAt(0))}
+      </div>
+      <div class="topper-meta">
+        <span class="topper-rank-pill">${escapeHtml(t.rankLabel)}</span>
+        <h4>${escapeHtml(displayName)} <span class="text-xs text-muted">(#${escapeHtml(t.rollNumber)})</span></h4>
+        <p>${escapeHtml(t.note)}</p>
+      </div>
+    `;
+    container.appendChild(card);
+  });
+}
+
+function renderToppersManageTable() {
+  const tbody = document.getElementById("toppersManageTbody");
+  if (!tbody) return;
+  tbody.innerHTML = "";
+
+  if (toppers.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:24px; color:var(--text-muted);">No toppers added yet.</td></tr>`;
+    return;
+  }
+
+  toppers.forEach(t => {
+    const st = students.find(s => String(s.rollNumber) === String(t.rollNumber));
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><span class="topper-rank-pill">${escapeHtml(t.rankLabel)}</span></td>
+      <td><b>#${escapeHtml(t.rollNumber)}</b> — ${escapeHtml(st?.name || "Student")}</td>
+      <td>${escapeHtml(t.note)}</td>
+      <td style="text-align:center;">
+        <button type="button" class="btn btn-sm ${t.featured !== false ? 'btn-outline-success' : 'btn-outline'}" onclick="toggleTopperHighlight('${escapeHtml(t.id)}')">
+          ${t.featured !== false ? '⭐ Highlighted' : 'Hidden'}
+        </button>
+      </td>
+      <td style="text-align:center;">
+        <button type="button" class="btn btn-sm btn-ghost-danger" onclick="deleteTopper('${escapeHtml(t.id)}')">🗑</button>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function handleAddTopper(event) {
+  event.preventDefault();
+  if (!hasPermission("manage_toppers")) {
+    showRbacDenied("Add Student to Toppers List", "ITDA District Admin Only");
+    return;
+  }
+  const roll = document.getElementById("topperStudentSelect")?.value || "";
+  const rankLabel = document.getElementById("topperRankInput")?.value.trim() || "⭐ Merit Topper";
+  const note = document.getElementById("topperAchievementInput")?.value.trim() || "Academic Excellence";
+  if (!roll) return;
+
+  toppers.push({
+    id: `TP-${Date.now()}`,
+    rollNumber: roll,
+    rankLabel,
+    note,
+    featured: true
+  });
+  saveToStorage();
+  renderToppersManageTable();
+  renderToppersSpotlight("teacherToppersGrid");
+  renderToppersSpotlight("studentToppersGrid");
+  document.getElementById("topperAchievementInput").value = "";
+  toast(`Added Roll #${roll} to Highlighted Toppers List!`, "success");
+}
+
+function toggleTopperHighlight(topperId) {
+  if (!hasPermission("manage_toppers")) {
+    showRbacDenied("Modify Toppers Spotlight", "ITDA District Admin Only");
+    return;
+  }
+  const target = toppers.find(t => t.id === topperId);
+  if (!target) return;
+  target.featured = target.featured === false;
+  saveToStorage();
+  renderToppersManageTable();
+  renderToppersSpotlight("teacherToppersGrid");
+  renderToppersSpotlight("studentToppersGrid");
+}
+
+function deleteTopper(topperId) {
+  if (!hasPermission("manage_toppers")) {
+    showRbacDenied("Remove Topper", "ITDA District Admin Only");
+    return;
+  }
+  toppers = toppers.filter(t => t.id !== topperId);
+  saveToStorage();
+  renderToppersManageTable();
+  renderToppersSpotlight("teacherToppersGrid");
+  renderToppersSpotlight("studentToppersGrid");
+  toast("Removed entry from Toppers List.", "info");
+}
+
+function autoPickTopScorers() {
+  if (!hasPermission("manage_toppers")) {
+    showRbacDenied("Auto-Highlight Top Scorers", "ITDA District Admin Only");
+    return;
+  }
+  const ranked = [...students]
+    .map(s => ({
+      student: s,
+      marksPct: getStudentMarksAverage(s.rollNumber),
+      attPct: getStudentAttendanceStats(s.rollNumber).percentage
+    }))
+    .sort((a, b) => b.marksPct - a.marksPct)
+    .slice(0, 3);
+
+  const medals = ["🥇 1st Rank", "🥈 2nd Rank", "🥉 3rd Rank"];
+  toppers = ranked.map((r, i) => ({
+    id: `TP-AUTO-${i + 1}`,
+    rollNumber: r.student.rollNumber,
+    rankLabel: medals[i] || `Rank #${i + 1}`,
+    note: `${r.marksPct}% Marks • ${r.attPct}% Attendance`,
+    featured: true
+  }));
+
+  saveToStorage();
+  renderToppersManageTable();
+  renderToppersSpotlight("teacherToppersGrid");
+  renderToppersSpotlight("studentToppersGrid");
+  toast("Auto-highlighted top 3 scorers from Marks & Attendance!", "success");
+}
+
+// ========================================================
+// ITDA ADMIN DIRECTORY CRUD & MEDIA UPDATES ENGINE (2026)
+// ========================================================
+function seedDefaultDirUpdates() {
+  dirUpdates = [
+    {
+      id: "UPD-1",
+      format: "image",
+      title: "ITDA Paderu Tribal Welfare & Academic Monitoring Hub (2026)",
+      mandal: "All 11 Agency Mandals",
+      description: "Daily biometric attendance, hostel nutrition, and scholarship verification across 39 Grama Sachivalayams and 236 mapped agency villages.",
+      mediaUrl: "itda_logo.jpg",
+      linkUrl: "",
+      linkLabel: "",
+      postedAt: "2026-12-01"
+    },
+    {
+      id: "UPD-2",
+      format: "link",
+      title: "AP Tribal Welfare & ASR District Official Governance Portal",
+      mandal: "Paderu",
+      description: "Access official circulars, Jagananna Vidya Deevena & Vasathi Deevena guidelines, and RoFR agency administration portals.",
+      mediaUrl: "",
+      linkUrl: "https://aptribes.ap.gov.in/",
+      linkLabel: "Visit AP Tribal Welfare Portal →",
+      postedAt: "2026-12-03"
+    }
+  ];
+}
+
+function sanitizeExternalUrl(url, allowDataImage = false, allowDataVideo = false) {
+  const raw = String(url || "").trim();
+  if (!raw) return "";
+  if (allowDataImage && raw.startsWith("data:image/")) return raw;
+  if (allowDataVideo && raw.startsWith("data:video/")) return raw;
+  if (/^(itda_emblem\.png|itda_logo\.jpg)$/i.test(raw)) return raw;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return parsed.href;
+    }
+  } catch {
+    return "";
+  }
+  return "";
+}
+
+function extractYouTubeEmbedUrl(url) {
+  const safe = sanitizeExternalUrl(url);
+  if (!safe) return "";
+  const m = safe.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+  return m ? `https://www.youtube.com/embed/${m[1]}` : "";
+}
+
+function renderDirectoryUpdatesGrid(container, list, isAdmin) {
+  container.innerHTML = "";
+  if (!list || list.length === 0) {
+    container.innerHTML = `
+      <div style="grid-column: 1 / -1; text-align: center; padding: 48px; background: var(--bg-surface); border-radius: 16px; border: 1px solid var(--border-light);">
+        <p style="font-size: 16px; font-weight: 700; color: var(--text-main); margin-bottom: 6px;">No official updates found</p>
+        <p style="font-size: 13px; color: var(--text-muted);">ITDA Admin can publish updates in Video, Image, Link, or Circular format.</p>
+      </div>
+    `;
+    return;
+  }
+
+  const formatLabels = {
+    video: "🎬 Video Update",
+    image: "🖼️ Image Update",
+    link: "🔗 Official Link",
+    notice: "📢 Circular / Notice"
+  };
+
+  list.forEach(u => {
+    const card = document.createElement("div");
+    card.className = "dir-update-card";
+
+    let mediaHtml = "";
+    if (u.format === "video") {
+      const ytEmbed = extractYouTubeEmbedUrl(u.mediaUrl || u.linkUrl);
+      const safeVid = sanitizeExternalUrl(u.mediaUrl || u.linkUrl, false, true);
+      if (ytEmbed) {
+        mediaHtml = `<div class="dir-update-media"><iframe src="${escapeHtml(ytEmbed)}" allowfullscreen title="${escapeHtml(u.title)}"></iframe></div>`;
+      } else if (safeVid) {
+        mediaHtml = `<div class="dir-update-media"><video src="${escapeHtml(safeVid)}" controls preload="metadata"></video></div>`;
+      }
+    } else if (u.format === "image") {
+      const safeImg = sanitizeExternalUrl(u.mediaUrl || u.linkUrl, true, false);
+      if (safeImg) {
+        mediaHtml = `<div class="dir-update-media"><img src="${escapeHtml(safeImg)}" alt="${escapeHtml(u.title)}"></div>`;
+      }
+    }
+
+    const safeLink = sanitizeExternalUrl(u.linkUrl || (u.format === "link" ? u.mediaUrl : ""));
+    const safeId = escapeHtml(u.id);
+
+    card.innerHTML = `
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+        <span class="badge badge-purple">${formatLabels[u.format] || "📢 Update"}</span>
+        <span class="badge badge-subtle">📍 ${escapeHtml(u.mandal || "All 11 Agency Mandals")} • ${escapeHtml(u.postedAt || "")}</span>
+      </div>
+      <h3 style="font-size:15.5px; font-weight:800; color:var(--text-main); margin:0;">${escapeHtml(u.title)}</h3>
+      ${mediaHtml}
+      <p style="font-size:13px; color:var(--text-body); line-height:1.5; margin:0;">${escapeHtml(u.description)}</p>
+      ${safeLink ? `
+        <div>
+          <a href="${escapeHtml(safeLink)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-success">
+            ${escapeHtml(u.linkLabel || "Open Official Link →")}
+          </a>
+        </div>
+      ` : ''}
+      ${isAdmin ? `
+        <div class="officer-admin-actions">
+          <button type="button" class="btn btn-sm btn-outline" onclick="openDirUpdateModal('${safeId}')">✏️ Edit Update</button>
+          <button type="button" class="btn btn-sm btn-ghost-danger" onclick="deleteDirUpdate('${safeId}')">🗑 Delete</button>
+        </div>
+      ` : ''}
+    `;
+    container.appendChild(card);
+  });
+}
+
+// ---------- OFFICER CRUD (ITDA ADMIN ONLY) ----------
+function openOfficerModal(officerId = null) {
+  if (!hasPermission("manage_officers")) {
+    showRbacDenied("Add / Edit ASR Directory Officers", "ITDA District Admin Only");
+    return;
+  }
+  const modal = document.getElementById("officerEditorModal");
+  const form = document.getElementById("officerEditorForm");
+  if (!modal || !form) return;
+  form.reset();
+  officerDraftPhoto = "";
+
+  const statusEl = document.getElementById("officerPhotoStatus");
+  if (officerId) {
+    const off = asrOfficers.find(o => String(o.id) === String(officerId));
+    if (!off) return;
+    document.getElementById("officerEditId").value = off.id;
+    document.getElementById("officerModalTitle").textContent = `Edit Officer: ${off.name}`;
+    document.getElementById("officerSaveBtn").textContent = "Save Officer Changes";
+    document.getElementById("officerNameInput").value = off.name || "";
+    document.getElementById("officerDesigInput").value = off.designation || "";
+    document.getElementById("officerLevelSelect").value = off.level || "ITDA";
+    document.getElementById("officerMandalSelect").value = off.mandal || "Paderu";
+    document.getElementById("officerDeptInput").value = off.department || "";
+    document.getElementById("officerJurisdictionInput").value = off.jurisdiction || "";
+    document.getElementById("officerOfficeInput").value = off.officeLocation || "";
+    document.getElementById("officerMobileInput").value = off.mobile || off.phone || "";
+    document.getElementById("officerPhoneInput").value = off.phone || "";
+    document.getElementById("officerEmailInput").value = off.email || "";
+    document.getElementById("officerWorkInput").value = off.workIn2026 || "";
+    officerDraftPhoto = off.photo || "";
+    if (statusEl) statusEl.textContent = officerDraftPhoto ? "Existing photo attached" : "No photo selected";
+  } else {
+    document.getElementById("officerEditId").value = "";
+    document.getElementById("officerModalTitle").textContent = "Add New ASR / ITDA Officer";
+    document.getElementById("officerSaveBtn").textContent = "Save Officer";
+    if (statusEl) statusEl.textContent = "No photo selected";
+  }
+  modal.showModal();
+}
+
+function closeOfficerModal() {
+  document.getElementById("officerEditorModal")?.close();
+}
+
+function handleOfficerPhotoUpload(input) {
+  const file = input?.files?.[0];
+  if (!file || !file.type.startsWith("image/")) {
+    toast("Please select a valid image file.", "danger");
+    return;
+  }
+  compressImageFileToDataUrl(file, 320, 0.8)
+    .then(dataUrl => {
+      officerDraftPhoto = dataUrl;
+      const statusEl = document.getElementById("officerPhotoStatus");
+      if (statusEl) statusEl.textContent = `Photo attached (${file.name})`;
+    })
+    .catch(() => toast("Could not load officer photo.", "danger"));
+}
+
+function clearOfficerDraftPhoto() {
+  officerDraftPhoto = "";
+  const inp = document.getElementById("officerPhotoFileInput");
+  if (inp) inp.value = "";
+  const statusEl = document.getElementById("officerPhotoStatus");
+  if (statusEl) statusEl.textContent = "No photo selected";
+}
+
+function handleSaveOfficer(event) {
+  event.preventDefault();
+  if (!hasPermission("manage_officers")) {
+    showRbacDenied("Save ASR Officer", "ITDA District Admin Only");
+    return;
+  }
+
+  const editId = document.getElementById("officerEditId").value.trim();
+  const payload = {
+    id: editId || `OFF-CUSTOM-${Date.now()}`,
+    name: document.getElementById("officerNameInput").value.trim(),
+    designation: document.getElementById("officerDesigInput").value.trim(),
+    level: document.getElementById("officerLevelSelect").value,
+    mandal: document.getElementById("officerMandalSelect").value,
+    department: document.getElementById("officerDeptInput").value.trim(),
+    jurisdiction: document.getElementById("officerJurisdictionInput").value.trim(),
+    officeLocation: document.getElementById("officerOfficeInput").value.trim(),
+    mobile: document.getElementById("officerMobileInput").value.trim(),
+    phone: document.getElementById("officerPhoneInput").value.trim() || document.getElementById("officerMobileInput").value.trim(),
+    email: document.getElementById("officerEmailInput").value.trim(),
+    workIn2026: document.getElementById("officerWorkInput").value.trim(),
+    photo: officerDraftPhoto || ""
+  };
+
+  if (editId) {
+    const idx = asrOfficers.findIndex(o => String(o.id) === String(editId));
+    if (idx !== -1) asrOfficers[idx] = { ...asrOfficers[idx], ...payload };
+    toast(`Updated officer: ${payload.name}`, "success");
+  } else {
+    asrOfficers.unshift(payload);
+    toast(`Added new officer: ${payload.name}`, "success");
+  }
+
+  saveToStorage();
+  closeOfficerModal();
+  switchDirectoryView("officers");
+}
+
+function deleteOfficer(officerId) {
+  if (!hasPermission("manage_officers")) {
+    showRbacDenied("Remove ASR Officer", "ITDA District Admin Only");
+    return;
+  }
+  const off = asrOfficers.find(o => String(o.id) === String(officerId));
+  if (!off) return;
+  if (!confirm(`Remove officer "${off.name}" from the directory?`)) return;
+  asrOfficers = asrOfficers.filter(o => String(o.id) !== String(officerId));
+  saveToStorage();
+  renderAsrDirectory();
+  toast(`Removed officer ${off.name}.`, "info");
+}
+
+// ---------- SACHIVALAYAM & VILLAGES CRUD (ITDA ADMIN ONLY) ----------
+function openSachivalayamModal(code = null) {
+  if (!hasPermission("manage_officers")) {
+    showRbacDenied("Manage Grama Sachivalayams & Villages", "ITDA District Admin Only");
+    return;
+  }
+  const modal = document.getElementById("sachivalayamEditorModal");
+  const form = document.getElementById("sachivalayamEditorForm");
+  if (!modal || !form) return;
+  form.reset();
+
+  if (code) {
+    const s = asrSachivalayams.find(item => String(item.code) === String(code));
+    if (!s) return;
+    document.getElementById("sachiEditCode").value = s.code;
+    document.getElementById("sachiModalTitle").textContent = `Edit Secretariat: ${s.name}`;
+    document.getElementById("sachiSaveBtn").textContent = "Save Changes";
+    document.getElementById("sachiCodeInput").value = s.code;
+    document.getElementById("sachiNameInput").value = s.name;
+    document.getElementById("sachiMandalSelect").value = s.mandal || "Paderu";
+    document.getElementById("sachiHqInput").value = s.headquarter || "";
+    document.getElementById("sachiPopInput").value = s.population || "";
+    document.getElementById("sachiHouseholdsInput").value = s.households || "";
+    document.getElementById("sachiVillagesInput").value = (s.mappedVillages || []).join(", ");
+    document.getElementById("sachiWedName").value = s.wed?.name || "";
+    document.getElementById("sachiWedPhone").value = s.wed?.phone || "";
+    document.getElementById("sachiPsName").value = s.ps?.name || "";
+    document.getElementById("sachiPsPhone").value = s.ps?.phone || "";
+    document.getElementById("sachiVroName").value = s.vro?.name || "";
+    document.getElementById("sachiVroPhone").value = s.vro?.phone || "";
+  } else {
+    document.getElementById("sachiEditCode").value = "";
+    document.getElementById("sachiModalTitle").textContent = "Add Grama Sachivalayam & Mapped Villages";
+    document.getElementById("sachiSaveBtn").textContent = "Save Sachivalayam & Villages";
+  }
+  modal.showModal();
+}
+
+function closeSachivalayamModal() {
+  document.getElementById("sachivalayamEditorModal")?.close();
+}
+
+function handleSaveSachivalayam(event) {
+  event.preventDefault();
+  if (!hasPermission("manage_officers")) {
+    showRbacDenied("Save Grama Sachivalayam & Villages", "ITDA District Admin Only");
+    return;
+  }
+
+  const editCode = document.getElementById("sachiEditCode").value.trim();
+  const code = document.getElementById("sachiCodeInput").value.trim().toUpperCase();
+  const hq = document.getElementById("sachiHqInput").value.trim();
+  const villagesRaw = document.getElementById("sachiVillagesInput").value;
+  let mappedVillages = villagesRaw.split(/[\n,]+/).map(v => v.trim()).filter(Boolean);
+  if (mappedVillages.length === 0 && hq) mappedVillages = [hq];
+
+  const existing = editCode ? asrSachivalayams.find(x => x.code === editCode) : null;
+  if (!editCode && asrSachivalayams.some(x => x.code.toLowerCase() === code.toLowerCase())) {
+    toast(`Secretariat code "${code}" already exists!`, "danger");
+    return;
+  }
+
+  const payload = {
+    ...(existing || {}),
+    code,
+    name: document.getElementById("sachiNameInput").value.trim(),
+    mandal: document.getElementById("sachiMandalSelect").value,
+    headquarter: hq,
+    population: document.getElementById("sachiPopInput").value.trim() || "2,500",
+    households: document.getElementById("sachiHouseholdsInput").value.trim() || "600",
+    mappedVillages,
+    wed: { ...(existing?.wed || { role: "Biometric attendance & scholarships" }), name: document.getElementById("sachiWedName").value.trim() || "W&ED Assistant", phone: document.getElementById("sachiWedPhone").value.trim() || "N/A" },
+    ps: { ...(existing?.ps || { role: "Gram Panchayat services & sanitation" }), name: document.getElementById("sachiPsName").value.trim() || "Panchayat Secretary", phone: document.getElementById("sachiPsPhone").value.trim() || "N/A" },
+    vro: { ...(existing?.vro || { role: "1/70 Act, RoFR titles & certificates" }), name: document.getElementById("sachiVroName").value.trim() || "VRO", phone: document.getElementById("sachiVroPhone").value.trim() || "N/A" },
+    anm: existing?.anm || { name: "Village Health ANM", phone: "N/A", role: "Hostel health & immunization" },
+    mahilaPolice: existing?.mahilaPolice || { name: "Mahila Police", phone: "N/A", role: "Student safety & Disha support" }
+  };
+
+  if (editCode) {
+    const idx = asrSachivalayams.findIndex(x => x.code === editCode);
+    if (idx !== -1) asrSachivalayams[idx] = payload;
+    toast(`Updated Sachivalayam: ${payload.name}`, "success");
+  } else {
+    asrSachivalayams.unshift(payload);
+    toast(`Added Sachivalayam & ${mappedVillages.length} villages!`, "success");
+  }
+
+  saveToStorage();
+  closeSachivalayamModal();
+  switchDirectoryView("sachivalayam");
+}
+
+function quickAddVillageToSachivalayam(code) {
+  if (!hasPermission("manage_officers")) {
+    showRbacDenied("Add New Village", "ITDA District Admin Only");
+    return;
+  }
+  const s = asrSachivalayams.find(x => String(x.code) === String(code));
+  if (!s) return;
+  const newVillage = prompt(`Add a new village / hamlet under ${s.name}:`);
+  if (!newVillage || !newVillage.trim()) return;
+  const trimmed = newVillage.trim();
+  if (!s.mappedVillages.includes(trimmed)) {
+    s.mappedVillages.push(trimmed);
+    saveToStorage();
+    renderAsrDirectory();
+    toast(`Added village "${trimmed}" to ${s.name}!`, "success");
+  }
+}
+
+function removeVillageFromSachivalayam(code, villageName) {
+  if (!hasPermission("manage_officers")) {
+    showRbacDenied("Remove Village", "ITDA District Admin Only");
+    return;
+  }
+  const s = asrSachivalayams.find(x => String(x.code) === String(code));
+  if (!s) return;
+  if ((s.mappedVillages || []).length <= 1) {
+    toast("A Sachivalayam must have at least 1 mapped village.", "warning");
+    return;
+  }
+  s.mappedVillages = s.mappedVillages.filter(v => v !== villageName);
+  saveToStorage();
+  renderAsrDirectory();
+  toast(`Removed village "${villageName}".`, "info");
+}
+
+function deleteSachivalayam(code) {
+  if (!hasPermission("manage_officers")) {
+    showRbacDenied("Delete Grama Sachivalayam", "ITDA District Admin Only");
+    return;
+  }
+  const s = asrSachivalayams.find(x => String(x.code) === String(code));
+  if (!s) return;
+  if (!confirm(`Delete "${s.name}" and its mapped villages?`)) return;
+  asrSachivalayams = asrSachivalayams.filter(x => String(x.code) !== String(code));
+  saveToStorage();
+  renderAsrDirectory();
+  toast(`Deleted ${s.name}.`, "info");
+}
+
+// ---------- OFFICIAL MEDIA UPDATES CRUD (VIDEO / IMAGE / LINK / NOTICE) ----------
+function openDirUpdateModal(updateId = null) {
+  if (!hasPermission("manage_officers")) {
+    showRbacDenied("Publish Directory Updates", "ITDA District Admin Only");
+    return;
+  }
+  const modal = document.getElementById("dirUpdateModal");
+  const form = document.getElementById("dirUpdateForm");
+  if (!modal || !form) return;
+  form.reset();
+  dirUpdateDraftMedia = "";
+
+  const fileStatus = document.getElementById("dirUpdateFileStatus");
+  if (updateId) {
+    const u = dirUpdates.find(item => String(item.id) === String(updateId));
+    if (!u) return;
+    document.getElementById("dirUpdateEditId").value = u.id;
+    document.getElementById("dirUpdateModalTitle").textContent = "Edit Directory Update";
+    document.getElementById("dirUpdateSaveBtn").textContent = "Save Update";
+    document.getElementById("dirUpdateFormatSelect").value = u.format || "image";
+    document.getElementById("dirUpdateMandalSelect").value = u.mandal || "All 11 Agency Mandals";
+    document.getElementById("dirUpdateTitleInput").value = u.title || "";
+    document.getElementById("dirUpdateDescInput").value = u.description || "";
+    document.getElementById("dirUpdateLinkLabelInput").value = u.linkLabel || "";
+    if (String(u.mediaUrl || "").startsWith("data:")) {
+      dirUpdateDraftMedia = u.mediaUrl;
+      document.getElementById("dirUpdateUrlInput").value = u.linkUrl || "";
+      if (fileStatus) fileStatus.textContent = "Uploaded media attached";
+    } else {
+      document.getElementById("dirUpdateUrlInput").value = u.mediaUrl || u.linkUrl || "";
+      if (fileStatus) fileStatus.textContent = "No file uploaded";
+    }
+  } else {
+    document.getElementById("dirUpdateEditId").value = "";
+    document.getElementById("dirUpdateModalTitle").textContent = "Post Official ITDA Directory Update";
+    document.getElementById("dirUpdateSaveBtn").textContent = "Publish Update";
+    if (fileStatus) fileStatus.textContent = "No file uploaded";
+  }
+
+  toggleDirUpdateFormatFields();
+  modal.showModal();
+}
+
+function closeDirUpdateModal() {
+  document.getElementById("dirUpdateModal")?.close();
+}
+
+function toggleDirUpdateFormatFields() {
+  const fmt = document.getElementById("dirUpdateFormatSelect")?.value || "image";
+  const urlGroup = document.getElementById("dirUpdateUrlGroup");
+  const fileGroup = document.getElementById("dirUpdateFileGroup");
+  const linkLabelGroup = document.getElementById("dirUpdateLinkLabelGroup");
+  const urlLabel = document.getElementById("dirUpdateUrlLabel");
+  const fileInput = document.getElementById("dirUpdateFileInput");
+
+  if (fmt === "video") {
+    urlGroup?.classList.remove("hidden");
+    fileGroup?.classList.remove("hidden");
+    linkLabelGroup?.classList.add("hidden");
+    if (urlLabel) urlLabel.textContent = "Video URL (YouTube link or MP4 URL)";
+    if (fileInput) fileInput.setAttribute("accept", "video/*");
+  } else if (fmt === "image") {
+    urlGroup?.classList.remove("hidden");
+    fileGroup?.classList.remove("hidden");
+    linkLabelGroup?.classList.add("hidden");
+    if (urlLabel) urlLabel.textContent = "Image URL (or upload image below)";
+    if (fileInput) fileInput.setAttribute("accept", "image/*");
+  } else if (fmt === "link") {
+    urlGroup?.classList.remove("hidden");
+    fileGroup?.classList.add("hidden");
+    linkLabelGroup?.classList.remove("hidden");
+    if (urlLabel) urlLabel.textContent = "Official Link URL *";
+  } else {
+    urlGroup?.classList.add("hidden");
+    fileGroup?.classList.add("hidden");
+    linkLabelGroup?.classList.add("hidden");
+  }
+}
+
+function handleDirUpdateFileUpload(input) {
+  const file = input?.files?.[0];
+  if (!file) return;
+  const fmt = document.getElementById("dirUpdateFormatSelect")?.value || "image";
+  const statusEl = document.getElementById("dirUpdateFileStatus");
+
+  if (fmt === "video" || file.type.startsWith("video/")) {
+    if (!file.type.startsWith("video/")) {
+      toast("Please choose a valid video file (MP4 / WebM).", "danger");
+      return;
+    }
+    if (file.size > 3 * 1024 * 1024) {
+      toast("Video file exceeds 3 MB browser storage limit; paste a YouTube/MP4 URL instead.", "warning");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      dirUpdateDraftMedia = String(reader.result || "");
+      if (statusEl) statusEl.textContent = `Video attached: ${file.name}`;
+    };
+    reader.readAsDataURL(file);
+    return;
+  }
+
+  if (!file.type.startsWith("image/")) {
+    toast("Please select a valid image or video file.", "danger");
+    return;
+  }
+  compressImageFileToDataUrl(file, 960, 0.82)
+    .then(dataUrl => {
+      dirUpdateDraftMedia = dataUrl;
+      if (statusEl) statusEl.textContent = `Image attached: ${file.name}`;
+    })
+    .catch(() => toast("Could not load selected image.", "danger"));
+}
+
+function clearDirUpdateDraftMedia() {
+  dirUpdateDraftMedia = "";
+  const inp = document.getElementById("dirUpdateFileInput");
+  if (inp) inp.value = "";
+  const statusEl = document.getElementById("dirUpdateFileStatus");
+  if (statusEl) statusEl.textContent = "No file uploaded";
+}
+
+function handleSaveDirUpdate(event) {
+  event.preventDefault();
+  if (!hasPermission("manage_officers")) {
+    showRbacDenied("Publish Directory Update", "ITDA District Admin Only");
+    return;
+  }
+
+  const editId = document.getElementById("dirUpdateEditId").value.trim();
+  const format = document.getElementById("dirUpdateFormatSelect").value;
+  const urlInputVal = document.getElementById("dirUpdateUrlInput").value.trim();
+  const mediaUrl = dirUpdateDraftMedia || (format !== "link" ? sanitizeExternalUrl(urlInputVal, true, true) : "");
+  const linkUrl = format === "link" ? sanitizeExternalUrl(urlInputVal) : "";
+
+  if (format === "link" && !linkUrl) {
+    toast("Please provide a valid http:// or https:// URL for the Link update.", "danger");
+    return;
+  }
+
+  const payload = {
+    id: editId || `UPD-${Date.now()}`,
+    format,
+    mandal: document.getElementById("dirUpdateMandalSelect").value,
+    title: document.getElementById("dirUpdateTitleInput").value.trim(),
+    description: document.getElementById("dirUpdateDescInput").value.trim(),
+    mediaUrl,
+    linkUrl,
+    linkLabel: document.getElementById("dirUpdateLinkLabelInput").value.trim(),
+    postedAt: todayDateString()
+  };
+
+  if (editId) {
+    const idx = dirUpdates.findIndex(u => String(u.id) === String(editId));
+    if (idx !== -1) dirUpdates[idx] = payload;
+    toast("Updated directory announcement!", "success");
+  } else {
+    dirUpdates.unshift(payload);
+    toast(`Published ${format.toUpperCase()} update to ASR Directory!`, "success");
+  }
+
+  saveToStorage();
+  closeDirUpdateModal();
+  switchDirectoryView("updates");
+}
+
+function deleteDirUpdate(updateId) {
+  if (!hasPermission("manage_officers")) {
+    showRbacDenied("Delete Directory Update", "ITDA District Admin Only");
+    return;
+  }
+  dirUpdates = dirUpdates.filter(u => String(u.id) !== String(updateId));
+  saveToStorage();
+  renderAsrDirectory();
+  toast("Deleted directory update.", "info");
+}
+
+function resetDirectoryDataToDefaults() {
+  if (!hasPermission("manage_officers")) {
+    showRbacDenied("Reset Directory Dataset", "ITDA District Admin Only");
+    return;
+  }
+  if (!confirm("Restore default 2026 ASR Officers, Grama Sachivalayams & Updates?")) return;
+  localStorage.removeItem(STORAGE_OFFICERS);
+  localStorage.removeItem(STORAGE_SACHIVALAYAMS);
+  localStorage.removeItem(STORAGE_DIR_UPDATES);
+  asrOfficers = [];
+  asrSachivalayams = [];
+  dirUpdates = [];
+  initApp().then(() => {
+    switchDirectoryView(currentDirectoryView);
+    toast("Restored original 2026 Directory dataset.", "info");
   });
 }
